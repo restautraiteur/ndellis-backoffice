@@ -45,6 +45,8 @@ type Draft = {
   base_price: number;
   active: boolean;
   dish_category_id: string;
+  /** Jus classique ou détox (seulement si `category === "jus"`). */
+  juice_type: "jus" | "detox";
   /** Formats du jus (utilisés seulement si `category === "jus"`). */
   variants: Record<JuiceSize, VariantDraft>;
 };
@@ -53,6 +55,11 @@ const EMPTY_VARIANTS: Record<JuiceSize, VariantDraft> = {
   petit: { price: 0, stock: 0, is_active: true },
   grand: { price: 0, stock: 0, is_active: true },
 };
+
+const JUICE_TYPES: { value: "jus" | "detox"; label: string; hint: string }[] = [
+  { value: "jus", label: "Jus", hint: "Bissap, bouye, gingembre…" },
+  { value: "detox", label: "Détox", hint: "Affiché « Détox » sur le site" },
+];
 
 const CATEGORY_FILTERS = [
   { value: "all", label: "Tout" },
@@ -68,6 +75,7 @@ const EMPTY: Draft = {
   base_price: 0,
   active: true,
   dish_category_id: "",
+  juice_type: "jus",
   variants: EMPTY_VARIANTS,
 };
 
@@ -110,6 +118,7 @@ export function ProductsPage() {
         active: value.active,
         dish_category_id:
           value.category === "plat" && value.dish_category_id ? value.dish_category_id : null,
+        juice_type: value.category === "jus" ? value.juice_type : "jus",
       };
       const query = value.id
         ? db.from("products").update(payload).eq("id", value.id).select("id").single()
@@ -188,6 +197,7 @@ export function ProductsPage() {
       base_price: product.base_price,
       active: product.active,
       dish_category_id: product.dish_category_id ?? "",
+      juice_type: product.juice_type === "detox" ? "detox" : "jus",
     });
   }
 
@@ -306,6 +316,11 @@ export function ProductsPage() {
                   <p className="flex items-center gap-2 font-semibold">
                     <span className="truncate">{product.name}</span>
                     <TonePill>{CATEGORY_LABELS[product.category] ?? product.category}</TonePill>
+                    {product.category === "jus" && product.juice_type === "detox" && (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                        Détox
+                      </span>
+                    )}
                     {cuisineName(product.dish_category_id) && (
                       <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                         {cuisineName(product.dish_category_id)}
@@ -490,6 +505,37 @@ export function ProductsPage() {
                   </div>
                 )}
               </div>
+              {draft.category === "jus" && (
+                <div className="space-y-2">
+                  <Label>Type de jus</Label>
+                  <div
+                    role="radiogroup"
+                    aria-label="Type de jus"
+                    className="grid grid-cols-2 gap-2"
+                  >
+                    {JUICE_TYPES.map((t) => (
+                      <button
+                        key={t.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={draft.juice_type === t.value}
+                        onClick={() => setDraft({ ...draft, juice_type: t.value })}
+                        className={cn(
+                          "rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                          draft.juice_type === t.value
+                            ? "border-primary bg-primary/10 font-semibold"
+                            : "border-border hover:border-primary/60",
+                        )}
+                      >
+                        {t.label}
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {t.hint}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {draft.category === "jus" && (
                 <fieldset className="space-y-3 rounded-lg border border-border p-3">
                   <legend className="px-1 text-sm font-semibold">Formats, prix et stock</legend>

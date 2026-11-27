@@ -19,6 +19,7 @@ le menu du lundi au vendredi. Les clients commandent sans créer de compte et pa
 | [Abonnements](fonctionnalites/abonnements.md) | `src/features/admin/subscriptions/` | `/admin/abonnements` |
 | [Paiement PayDunya](fonctionnalites/paiement.md) | `src/features/payment/` | `/api/public/paydunya-ipn` |
 | [Zones de livraison](fonctionnalites/zones-livraison.md) | `src/features/admin/delivery-zones/` | `/admin/livraison` |
+| [Jus ou détox](fonctionnalites/jus-detox.md) | `src/features/admin/products/` | `/admin/products` |
 
 ### Côté gérant
 | Fiche | Code | Page(s) |

@@ -3,6 +3,9 @@ import { db, run } from "@core/lib/db";
 
 export type JuiceSize = "petit" | "grand";
 export type JuiceState = "disponible" | "epuise" | "desactive";
+export type JuiceType = "jus" | "detox";
+
+export const JUICE_TYPE_LABELS: Record<JuiceType, string> = { jus: "Jus", detox: "Détox" };
 
 export const JUICE_SIZES: { size: JuiceSize; label: string; volume: string }[] = [
   { size: "petit", label: "Petit", volume: "250 ml" },
@@ -24,6 +27,8 @@ export type JuiceRow = {
   price: number;
   stock: number;
   state: JuiceState;
+  /** « jus » (classique) ou « detox » : étiquette sur la photo. */
+  juice_type: JuiceType | null;
 };
 
 export const juiceCatalogQuery = () =>

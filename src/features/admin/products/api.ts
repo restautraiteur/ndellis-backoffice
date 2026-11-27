@@ -12,6 +12,8 @@ export type Product = {
   active: boolean;
   /** Type de cuisine du plat (sénégalaise, marocaine…). */
   dish_category_id: string | null;
+  /** Jus : « jus » (classique) ou « detox ». */
+  juice_type: string;
 };
 
 export type DishCategory = { id: string; name: string; sort_order: number };

@@ -542,6 +542,21 @@ do $$ declare r jsonb; n0 int; begin
   update subscriptions set pin_failures = 0 where phone = '775554433';
 end $$;
 
+-- Jus : type « jus » ou « détox »
+do $$ declare v_id uuid; t text; v_msg text; begin
+  select id into v_id from products where name = 'Bissap test';
+  select juice_type into t from juice_catalog_view where product_id = v_id limit 1;
+  perform qa.t('Jus', 'J1 Jus créé sans préciser : type « jus » par défaut, visible dans le catalogue', t = 'jus', coalesce(t, 'NULL'));
+  update products set juice_type = 'detox' where id = v_id;
+  set local role anon;
+  select juice_type into t from juice_catalog_view where product_id = v_id limit 1;
+  reset role;
+  perform qa.t('Jus', 'J2 Jus passé en « détox » : un visiteur voit « detox » sur le site', t = 'detox', coalesce(t, 'NULL'));
+  begin update products set juice_type = 'autre' where id = v_id; v_msg := null; exception when others then v_msg := sqlerrm; end;
+  perform qa.t('Jus', 'J3 Type inconnu refusé (seulement jus ou détox)', v_msg is not null, coalesce(v_msg, 'ACCEPTÉ'));
+  update products set juice_type = 'jus' where id = v_id;
+end $$;
+
 \o
 -- ───────────── Résultat ─────────────
 \pset footer off

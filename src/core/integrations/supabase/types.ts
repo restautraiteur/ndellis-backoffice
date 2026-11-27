@@ -855,6 +855,7 @@ export type Database = {
           description: string | null;
           dish_category_id: string | null;
           id: string;
+          juice_type: string;
           name: string;
           photo_url: string | null;
         };
@@ -866,6 +867,7 @@ export type Database = {
           description?: string | null;
           dish_category_id?: string | null;
           id?: string;
+          juice_type?: string;
           name: string;
           photo_url?: string | null;
         };
@@ -877,6 +879,7 @@ export type Database = {
           description?: string | null;
           dish_category_id?: string | null;
           id?: string;
+          juice_type?: string;
           name?: string;
           photo_url?: string | null;
         };
@@ -1269,6 +1272,7 @@ export type Database = {
       juice_catalog_view: {
         Row: {
           description: string | null;
+          juice_type: string | null;
           name: string | null;
           photo_url: string | null;
           price: number | null;
