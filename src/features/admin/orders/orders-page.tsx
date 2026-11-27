@@ -796,6 +796,17 @@ function OrderDetails({
             <span className="block text-muted-foreground">Repère : {order.landmark}</span>
           )}
         </Detail>
+        {order.delivery_zone && (
+          <Detail label="Zone de livraison">
+            {order.delivery_zone} ·{" "}
+            {order.delivery_fee === 0
+              ? "livraison offerte (abonnement)"
+              : `${formatPrice(order.delivery_fee)} à payer au livreur`}
+            <span className="block text-xs text-muted-foreground">
+              En plus des plats, réglé directement au livreur (hors paiement en ligne).
+            </span>
+          </Detail>
+        )}
         {order.instructions && <Detail label="Instructions">{order.instructions}</Detail>}
         {order.subscription_id && <SubscriptionDetail order={order} />}
         {order.order_type === "precommande" && (

@@ -16,6 +16,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAbonnementsRouteImport } from './routes/admin/abonnements'
 import { Route as AdminEntreprisesRouteImport } from './routes/admin/entreprises'
+import { Route as AdminLivraisonRouteImport } from './routes/admin/livraison'
 import { Route as AdminOrdersRouteImport } from './routes/admin/orders'
 import { Route as AdminProductsRouteImport } from './routes/admin/products'
 import { Route as AdminReportsRouteImport } from './routes/admin/reports'
@@ -58,6 +59,11 @@ const AdminAbonnementsRoute = AdminAbonnementsRouteImport.update({
 const AdminEntreprisesRoute = AdminEntreprisesRouteImport.update({
   id: '/entreprises',
   path: '/entreprises',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminLivraisonRoute = AdminLivraisonRouteImport.update({
+  id: '/livraison',
+  path: '/livraison',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminOrdersRoute = AdminOrdersRouteImport.update({
@@ -108,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/admin/abonnements': typeof AdminAbonnementsRoute
   '/admin/entreprises': typeof AdminEntreprisesRoute
+  '/admin/livraison': typeof AdminLivraisonRoute
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/products': typeof AdminProductsRoute
   '/admin/reports': typeof AdminReportsRoute
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/admin/abonnements': typeof AdminAbonnementsRoute
   '/admin/entreprises': typeof AdminEntreprisesRoute
+  '/admin/livraison': typeof AdminLivraisonRoute
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/products': typeof AdminProductsRoute
   '/admin/reports': typeof AdminReportsRoute
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/admin/abonnements': typeof AdminAbonnementsRoute
   '/admin/entreprises': typeof AdminEntreprisesRoute
+  '/admin/livraison': typeof AdminLivraisonRoute
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/products': typeof AdminProductsRoute
   '/admin/reports': typeof AdminReportsRoute
@@ -161,6 +170,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/admin/abonnements'
     | '/admin/entreprises'
+    | '/admin/livraison'
     | '/admin/orders'
     | '/admin/products'
     | '/admin/reports'
@@ -177,6 +187,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/admin/abonnements'
     | '/admin/entreprises'
+    | '/admin/livraison'
     | '/admin/orders'
     | '/admin/products'
     | '/admin/reports'
@@ -194,6 +205,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/admin/abonnements'
     | '/admin/entreprises'
+    | '/admin/livraison'
     | '/admin/orders'
     | '/admin/products'
     | '/admin/reports'
@@ -266,6 +278,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminEntreprisesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/livraison': {
+      id: '/admin/livraison'
+      path: '/livraison'
+      fullPath: '/admin/livraison'
+      preLoaderRoute: typeof AdminLivraisonRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/orders': {
       id: '/admin/orders'
       path: '/orders'
@@ -328,6 +347,7 @@ declare module '@tanstack/react-router' {
 interface AdminRouteChildren {
   AdminAbonnementsRoute: typeof AdminAbonnementsRoute
   AdminEntreprisesRoute: typeof AdminEntreprisesRoute
+  AdminLivraisonRoute: typeof AdminLivraisonRoute
   AdminOrdersRoute: typeof AdminOrdersRoute
   AdminProductsRoute: typeof AdminProductsRoute
   AdminReportsRoute: typeof AdminReportsRoute
@@ -339,6 +359,7 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAbonnementsRoute: AdminAbonnementsRoute,
   AdminEntreprisesRoute: AdminEntreprisesRoute,
+  AdminLivraisonRoute: AdminLivraisonRoute,
   AdminOrdersRoute: AdminOrdersRoute,
   AdminProductsRoute: AdminProductsRoute,
   AdminReportsRoute: AdminReportsRoute,

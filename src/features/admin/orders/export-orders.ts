@@ -18,6 +18,8 @@ function ordersToRows(orders: Order[], items: OrderItem[]) {
     "Total ligne",
     "Total commande",
     "Statut",
+    "Zone de livraison",
+    "Frais de livraison (livreur)",
   ];
   const rows: string[][] = [];
   orders.forEach((order) => {
@@ -39,6 +41,8 @@ function ordersToRows(orders: Order[], items: OrderItem[]) {
           String(item.amount),
           String(order.total),
           ORDER_STATUS_LABELS[order.status] ?? order.status,
+          order.delivery_zone ?? "",
+          order.delivery_zone ? String(order.delivery_fee) : "",
         ]);
       });
   });

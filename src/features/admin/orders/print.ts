@@ -250,17 +250,32 @@ const MAX_TICKET_LINES = 6;
 function ticketsOf(orders: Order[], items: OrderItem[], day?: string) {
   return orders.flatMap((order) => {
     const byDay = new Map<string, OrderItem[]>();
+    const allDays = new Set<string>();
     for (const line of items) {
-      if (line.order_id !== order.id || (day && line.day_date !== day)) continue;
+      if (line.order_id !== order.id) continue;
+      allDays.add(line.day_date);
+      if (day && line.day_date !== day) continue;
       byDay.set(line.day_date, [...(byDay.get(line.day_date) ?? []), line]);
     }
     return [...byDay.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, lines]) => ({ order, date, lines }));
+      .map(([date, lines]) => ({ order, date, lines, deliveries: allDays.size }));
   });
 }
 
-function ticketHtml(order: Order, date: string, lines: OrderItem[]) {
+/** Zone et frais de livraison à encaisser par le livreur (en plus des plats). */
+function deliveryLine(order: Order, deliveries: number) {
+  if (!order.delivery_zone) return "";
+  const fee =
+    order.delivery_fee === 0
+      ? "livraison offerte"
+      : deliveries > 1
+        ? `livraison ${formatPrice(order.delivery_fee)} au total pour ${deliveries} livraisons`
+        : `livraison ${formatPrice(order.delivery_fee)} à encaisser`;
+  return `<div class="note">Zone : ${esc(order.delivery_zone)} · ${esc(fee)}</div>`;
+}
+
+function ticketHtml(order: Order, date: string, lines: OrderItem[], deliveries = 1) {
   const amount = lines.reduce((s, l) => s + l.amount, 0);
   // Commande d'abonné entièrement prise en charge : rien à encaisser à la livraison.
   const paid = order.payment_status === "paye" || order.payment_status === "abonnement";
@@ -273,6 +288,7 @@ function ticketHtml(order: Order, date: string, lines: OrderItem[]) {
     <div class="addr">${esc(order.address)}${order.address_extra ? `, ${esc(order.address_extra)}` : ""}</div>
     ${order.landmark ? `<div class="addr muted">Repère : ${esc(order.landmark)}</div>` : ""}
     ${order.instructions ? `<div class="note">${esc(order.instructions)}</div>` : ""}
+    ${deliveryLine(order, deliveries)}
     <div class="day">Livraison ${esc(formatDay(date).toLowerCase())}</div>
     <ul>${shown.map((l) => `<li><b class="num">${l.quantity} ×</b> ${esc(l.product_name)}</li>`).join("")}${
       hidden > 0 ? `<li class="muted">+ ${hidden} autre(s) article(s)</li>` : ""
@@ -354,7 +370,7 @@ export function printTickets(
     alert("Aucun ticket à imprimer pour cette sélection.");
     return;
   }
-  const html = tickets.map((t) => ticketHtml(t.order, t.date, t.lines)).join("");
+  const html = tickets.map((t) => ticketHtml(t.order, t.date, t.lines, t.deliveries)).join("");
   openPrintWindow(
     `${title} (${tickets.length} ticket${tickets.length > 1 ? "s" : ""})`,
     format === "a4" ? `<div class="sheet">${html}</div>` : `<div class="roll">${html}</div>`,

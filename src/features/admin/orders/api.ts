@@ -21,6 +21,9 @@ export type Order = {
   /** Commande d'un abonné : montant pris en charge par l'abonnement. */
   subscription_id: string | null;
   subscription_discount: number;
+  /** Zone de livraison choisie et frais (payés au livreur à la réception, hors paiement en ligne). */
+  delivery_zone: string | null;
+  delivery_fee: number;
   /** Commande d'un employé d'entreprise partenaire (facturée à l'entreprise). */
   partner_id: string | null;
   created_at: string;

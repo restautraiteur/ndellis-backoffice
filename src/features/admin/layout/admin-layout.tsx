@@ -14,6 +14,7 @@ import {
   Calculator,
   CalendarCheck,
   Building2,
+  Truck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@ui/components/ui/button";
@@ -42,6 +43,10 @@ const NAV = [
   { to: "/admin/products", label: "Catalogue", icon: Package, exact: false },
   { to: "/admin/reports", label: "Bilan", icon: ChartColumn, exact: false },
   { to: "/admin/abonnements", label: "Abonnements", icon: CalendarCheck, exact: false },
+  // Zones de livraison : visibles seulement si le module est activé pour ce client.
+  ...(CLIENT.deliveryZones
+    ? ([{ to: "/admin/livraison", label: "Livraison", icon: Truck, exact: false }] as const)
+    : []),
   { to: "/admin/simulation", label: "Simulation", icon: Calculator, exact: false },
   // Module « Entreprises partenaires » : visible seulement s'il est activé pour ce client.
   ...(CLIENT.partners

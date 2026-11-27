@@ -1,0 +1,25 @@
+import { queryOptions } from "@tanstack/react-query";
+import { db, run } from "@core/lib/db";
+
+/** Zone de livraison : frais affichés au client, payés au livreur à la réception. */
+export type DeliveryZone = {
+  id: string;
+  name: string;
+  fee: number;
+  active: boolean;
+  sort_order: number;
+};
+
+export const deliveryZonesAdminQuery = () =>
+  queryOptions({
+    queryKey: ["delivery_zones", "admin"],
+    queryFn: () =>
+      run<DeliveryZone[]>(
+        db
+          .from("delivery_zones")
+          .select("id, name, fee, active, sort_order")
+          .order("sort_order")
+          .order("fee")
+          .order("name"),
+      ),
+  });

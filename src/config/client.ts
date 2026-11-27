@@ -7,4 +7,6 @@ export const CLIENT = {
   name: "Ndelli's Traiteur",
   /** Module « Entreprises partenaires » (désactivé pour l'instant ; possible plus tard, ex. Free). */
   partners: false,
+  /** Zones de livraison (page « Livraison ») : frais affichés au client, payés au livreur. */
+  deliveryZones: true,
 } as const;
