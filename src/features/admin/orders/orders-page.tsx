@@ -219,7 +219,11 @@ export function OrdersPage() {
         ? base
         : status === "encaisser"
           ? base.filter(toCollect)
-          : base.filter((o) => o.status === status),
+          : status === "payees"
+            ? base.filter(isPaid)
+            : status === "attente"
+              ? base.filter(awaitsPayment)
+              : base.filter((o) => o.status === status),
     [base, status],
   );
 
@@ -503,6 +507,21 @@ export function OrdersPage() {
           >
             À encaisser
           </StatusChip>
+          <StatusChip
+            active={status === "payees"}
+            onClick={() => setStatus("payees")}
+            count={base.filter(isPaid).length}
+          >
+            Payées
+          </StatusChip>
+          <StatusChip
+            active={status === "attente"}
+            onClick={() => setStatus("attente")}
+            count={base.filter(awaitsPayment).length}
+          >
+            Paiement en attente
+          </StatusChip>
+          <span aria-hidden="true" className="mx-1 hidden w-px self-stretch bg-border sm:block" />
           {ORDER_STATUSES.map((value) => (
             <StatusChip
               key={value}
@@ -768,6 +787,19 @@ function StatusChip({
 }
 
 /** Reste de l'argent à recevoir : solde d'une précommande ou paiement à la livraison. */
+/** Payée (en ligne, à la livraison ou acompte), hors annulations. */
+function isPaid(order: Order) {
+  return order.status !== "annulee" && ["paye", "acompte_paye"].includes(order.payment_status);
+}
+
+/** Paiement en ligne commencé mais pas abouti (client parti, paiement refusé). */
+function awaitsPayment(order: Order) {
+  return (
+    order.status !== "annulee" &&
+    ["en_attente_paiement", "echec_paiement", "non_paye"].includes(order.payment_status)
+  );
+}
+
 function toCollect(order: Order) {
   return (
     order.status !== "annulee" &&

@@ -100,6 +100,9 @@ export async function messageForChange(payload: WebhookPayload): Promise<PushMes
     const order = payload.record as unknown as OrderRecord;
     const client = `${order.first_name} ${order.last_name}`.trim();
     if (payload.type === "INSERT") {
+      // Paiement en ligne pas encore fait : on attend qu'il aboutisse (notification « payée »),
+      // sinon la gérante serait prévenue de commandes jamais réglées.
+      if (order.payment_status === "en_attente_paiement") return null;
       const preorder = order.order_type === "precommande";
       return {
         title: preorder ? "Nouvelle précommande" : "Nouvelle commande",
@@ -110,6 +113,19 @@ export async function messageForChange(payload: WebhookPayload): Promise<PushMes
     }
     const before = payload.old_record as unknown as OrderRecord | null;
     if (payload.type === "UPDATE" && before?.payment_status !== order.payment_status) {
+      // Paiement en ligne réussi : c'est le vrai signal « nouvelle commande ».
+      if (
+        before?.payment_status === "en_attente_paiement" &&
+        (order.payment_status === "paye" || order.payment_status === "acompte_paye")
+      ) {
+        const preorder = order.order_type === "precommande";
+        return {
+          title: preorder ? "Nouvelle précommande payée ✅" : "Nouvelle commande payée ✅",
+          body: `${client} · ${formatPrice(order.total)} · ${order.reference}`,
+          url: ordersUrl(order.reference),
+          tag: `order-${order.id}`,
+        };
+      }
       if (order.payment_status === "acompte_a_verifier") {
         return {
           title: "Acompte à vérifier",
