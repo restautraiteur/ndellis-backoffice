@@ -29,7 +29,7 @@ export type SubscriptionPayment = {
   id: string;
   subscription_id: string;
   amount: number;
-  method: "paydunya" | "manuel";
+  method: "paydunya" | "bictorys" | "manuel";
   status: "en_attente" | "paye" | "echec";
   note: string | null;
   created_at: string;

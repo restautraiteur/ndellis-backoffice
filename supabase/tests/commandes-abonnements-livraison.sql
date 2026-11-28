@@ -450,7 +450,9 @@ begin
   r := place_order(qa.cust('775554433', '{"subscription_pin":"4321","payment_method":"livraison"}'), jsonb_build_array(qa.dp('cheap_today'), qa.jv('jus250')));
   select * into o from orders where id = (r->>'order_id')::uuid;
   perform qa.t('Abonnement', 'A18 Commande du jour à la livraison : plat couvert, jus 1 000 F à encaisser à la livraison',
-    o.total = 1000 and o.payment_status = 'a_la_livraison', format('total=%s statut=%s', o.total, o.payment_status));
+    -- Le week-end, l'abonnement (lundi-vendredi) ne couvre pas le plat du jour : tout est à encaisser.
+    o.total = case when extract(isodow from (now() at time zone 'UTC')) > 5 then 2000 else 1000 end
+      and o.payment_status = 'a_la_livraison', format('total=%s statut=%s', o.total, o.payment_status));
 end $$;
 
 -- A19 paiement en ligne d'un acompte d'abonnement « moitié » : confirmé tout seul ?
@@ -555,6 +557,23 @@ do $$ declare v_id uuid; t text; v_msg text; begin
   begin update products set juice_type = 'autre' where id = v_id; v_msg := null; exception when others then v_msg := sqlerrm; end;
   perform qa.t('Jus', 'J3 Type inconnu refusé (seulement jus ou détox)', v_msg is not null, coalesce(v_msg, 'ACCEPTÉ'));
   update products set juice_type = 'jus' where id = v_id;
+end $$;
+
+-- Bictorys : versement d'abonnement payé en ligne
+do $$ declare r jsonb; v_sub uuid; v_pay uuid; st text; ps text; v_msg text; begin
+  r := create_subscription(qa.id('plan5'), qa.d('thieb_w4'), '{"name":"Awa Bictorys","phone":"771112299","payment":"en_ligne"}');
+  v_sub := (r->>'id')::uuid;
+  insert into subscription_payments(subscription_id, amount, method, status)
+    values (v_sub, (select price from subscriptions where id = v_sub), 'bictorys', 'en_attente') returning id into v_pay;
+  select status into st from subscriptions where id = v_sub;
+  perform qa.t('Paiement', 'B1 Paiement Bictorys en attente : abonnement toujours « en attente »', st = 'en_attente', st);
+  update subscription_payments set status = 'paye' where id = v_pay;
+  select status, payment_status into st, ps from subscriptions where id = v_sub;
+  perform qa.t('Paiement', 'B2 Paiement Bictorys confirmé : abonnement « actif » et « payé » automatiquement',
+    st = 'active' and ps = 'paye', st || ' / ' || ps);
+  begin insert into subscription_payments(subscription_id, amount, method, status) values (v_sub, 1, 'autre', 'paye'); v_msg := null;
+  exception when others then v_msg := sqlerrm; end;
+  perform qa.t('Paiement', 'B3 Moyen de paiement inconnu refusé (PayDunya, Bictorys ou manuel)', v_msg is not null, coalesce(v_msg, 'ACCEPTÉ'));
 end $$;
 
 \o

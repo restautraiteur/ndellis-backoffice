@@ -812,7 +812,11 @@ function OrderDetails({
         {order.order_type === "precommande" && (
           <Detail label="Acompte">
             {formatPrice(order.deposit_required)}
-            {order.payment_method === "paydunya" ? " payé en ligne (PayDunya)" : ""}
+            {order.payment_method === "paydunya"
+              ? " payé en ligne (PayDunya)"
+              : order.payment_method === "bictorys"
+                ? " payé en ligne (Bictorys)"
+                : ""}
             {order.payment_reference && (
               <span className="block text-muted-foreground">
                 Transaction : {order.payment_reference}

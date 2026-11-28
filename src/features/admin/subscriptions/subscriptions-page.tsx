@@ -449,7 +449,7 @@ function CashDialog({ sub, onClose }: { sub: Subscription | null; onClose: () =>
                   <li key={p.id} className="flex justify-between gap-3 px-3 py-1.5">
                     <span>
                       {new Date(p.created_at).toLocaleDateString("fr-FR")} ·{" "}
-                      {p.method === "paydunya" ? "en ligne" : "manuel"}
+                      {p.method === "manuel" ? "manuel" : "en ligne"}
                       {p.note ? ` · ${p.note}` : ""}
                     </span>
                     <span
