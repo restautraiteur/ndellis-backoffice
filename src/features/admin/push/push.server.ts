@@ -76,6 +76,23 @@ type OrderRecord = {
   payment_status: string;
 };
 
+type SubscriptionRecord = {
+  id: string;
+  customer_name: string;
+  plan_name: string;
+  price: number;
+  payment_mode: string;
+  phone: string;
+};
+
+type SubscriptionPaymentRecord = {
+  id: string;
+  subscription_id: string;
+  amount: number;
+  method: string;
+  status: string;
+};
+
 type DayProductRecord = {
   id: string;
   day_id: string;
@@ -105,7 +122,12 @@ export async function messageForChange(payload: WebhookPayload): Promise<PushMes
       if (order.payment_status === "en_attente_paiement") return null;
       const preorder = order.order_type === "precommande";
       return {
-        title: preorder ? "Nouvelle précommande" : "Nouvelle commande",
+        title:
+          order.payment_status === "abonnement"
+            ? "Repas d'abonné commandé"
+            : preorder
+              ? "Nouvelle précommande"
+              : "Nouvelle commande",
         body: `${client} · ${formatPrice(order.total)} · ${order.reference}`,
         url: ordersUrl(order.reference),
         tag: `order-${order.id}`,
@@ -144,6 +166,46 @@ export async function messageForChange(payload: WebhookPayload): Promise<PushMes
       }
     }
     return null;
+  }
+
+  // Abonnements : nouvelle inscription « à rappeler » (paiement par téléphone) ; les inscriptions en ligne
+  // sont signalées quand le paiement aboutit (table subscription_payments).
+  if (payload.table === "subscriptions" && payload.type === "INSERT" && payload.record) {
+    const sub = payload.record as unknown as SubscriptionRecord;
+    if (sub.payment_mode === "en_ligne") return null;
+    return {
+      title: "Nouvel abonnement à confirmer 📞",
+      body: `${sub.customer_name} · ${sub.plan_name} · ${formatPrice(sub.price)} · à appeler au ${sub.phone}`,
+      url: "/admin/abonnements",
+      tag: `sub-${sub.id}`,
+    };
+  }
+  if (payload.table === "subscription_payments" && payload.type === "UPDATE" && payload.record) {
+    const pay = payload.record as unknown as SubscriptionPaymentRecord;
+    const before = payload.old_record as unknown as SubscriptionPaymentRecord | null;
+    if (pay.status !== "paye" || before?.status === "paye") return null;
+    const { supabaseAdmin } = await import("@core/integrations/supabase/client.server");
+    const admin = supabaseAdmin as unknown as {
+      from: (table: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    };
+    const { data } = await admin
+      .from("subscriptions")
+      .select("customer_name, plan_name, price, amount_paid")
+      .eq("id", pay.subscription_id)
+      .maybeSingle();
+    const sub = data as {
+      customer_name: string;
+      plan_name: string;
+      price: number;
+      amount_paid: number;
+    } | null;
+    const rest = sub ? sub.price - sub.amount_paid : 0;
+    return {
+      title: rest > 0 ? "Acompte d'abonnement payé ✅" : "Abonnement payé ✅",
+      body: `${sub?.customer_name ?? "Un abonné"} · ${sub?.plan_name ?? ""} · ${formatPrice(pay.amount)} reçus${rest > 0 ? ` · reste ${formatPrice(rest)}` : ""}`,
+      url: "/admin/abonnements",
+      tag: `subpay-${pay.id}`,
+    };
   }
 
   if (payload.table === "day_products" && payload.type === "UPDATE" && payload.record) {

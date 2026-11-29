@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 /**
- * Appelé par les « Database Webhooks » Supabase (tables `orders` et `day_products`).
+ * Appelé par les « Database Webhooks » Supabase (tables `orders`, `day_products`, `subscriptions`,
+ * `subscription_payments`).
  * Protégé par l'en-tête `x-webhook-secret`, égal au secret PUSH_WEBHOOK_SECRET.
  */
 export const Route = createFileRoute("/api/public/push-webhook")({

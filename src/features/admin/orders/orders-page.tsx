@@ -934,7 +934,7 @@ function OrderDetails({
             <p className="mt-0.5 text-xs text-amber-900/80">
               {order.payment_status === "a_la_livraison"
                 ? "Quand le livreur a bien encaissé, confirmez-le ici."
-                : "Vérifiez sur votre compte Wave / Orange Money que le transfert est arrivé, puis confirmez."}
+                : "Acompte déjà payé en ligne. Quand le client a réglé le reste (au livreur ou par Wave), confirmez-le ici."}
             </p>
             <Button size="sm" className="mt-2" onClick={onPaid}>
               <CheckCircle2 />
