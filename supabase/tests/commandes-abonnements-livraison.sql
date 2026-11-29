@@ -638,6 +638,14 @@ do $$ declare r jsonb; v_today date := (now() at time zone 'UTC')::date; v_w1 da
   update days set is_open = true where date >= v_today and date < v_w1;
 end $$;
 
+-- Prix à 0 refusés (rien n'est gratuit)
+do $$ declare v_msg text; begin
+  begin update product_variants set price = 0 where id = qa.id('jus250'); v_msg := null; exception when others then v_msg := sqlerrm; end;
+  perform qa.t('Jus', 'P1 Format de jus en vente à 0 F refusé', v_msg is not null, coalesce(v_msg, 'ACCEPTÉ'));
+  begin update day_products set price = 0 where id = qa.id('thieb_w5'); v_msg := null; exception when others then v_msg := sqlerrm; end;
+  perform qa.t('Commande', 'P2 Plat du menu en vente à 0 F refusé', v_msg is not null, coalesce(v_msg, 'ACCEPTÉ'));
+end $$;
+
 -- Bictorys : versement d'abonnement payé en ligne
 do $$ declare r jsonb; v_sub uuid; v_pay uuid; st text; ps text; v_msg text; begin
   r := create_subscription(qa.id('plan5'), qa.d('thieb_w4'), '{"name":"Awa Bictorys","phone":"771112299","payment":"en_ligne"}');

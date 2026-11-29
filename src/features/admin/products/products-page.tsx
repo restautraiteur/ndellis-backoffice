@@ -107,8 +107,22 @@ export function ProductsPage() {
     }
   }
 
+  // Rien n'est gratuit : un plat a un prix, chaque format de jus en vente aussi.
+  const priceProblem = (value: Draft | null) => {
+    if (!value) return null;
+    if (value.category === "jus") {
+      const bad = (Object.keys(value.variants) as (keyof typeof value.variants)[]).filter(
+        (size) => value.variants[size].is_active && !(value.variants[size].price > 0),
+      );
+      return bad.length ? "Indiquez le prix de chaque format en vente (pas 0 F)." : null;
+    }
+    return value.base_price > 0 ? null : "Indiquez le prix du plat (pas 0 F).";
+  };
+
   const save = useMutation({
     mutationFn: async (value: Draft) => {
+      const problem = priceProblem(value);
+      if (problem) throw new Error(problem);
       const payload = {
         name: value.name.trim(),
         description: value.description.trim() || null,
@@ -604,12 +618,15 @@ export function ProductsPage() {
               </label>
             </div>
           )}
+          {draft && priceProblem(draft) && (
+            <p className="text-sm font-medium text-destructive">{priceProblem(draft)}</p>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDraft(null)}>
               Annuler
             </Button>
             <Button
-              disabled={!draft?.name.trim() || save.isPending}
+              disabled={!draft?.name.trim() || !!priceProblem(draft) || save.isPending}
               onClick={() => draft && save.mutate(draft)}
             >
               {save.isPending ? "Enregistrement…" : "Enregistrer"}

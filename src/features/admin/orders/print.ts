@@ -257,9 +257,39 @@ function ticketsOf(orders: Order[], items: OrderItem[], day?: string) {
       if (day && line.day_date !== day) continue;
       byDay.set(line.day_date, [...(byDay.get(line.day_date) ?? []), line]);
     }
+    // Reste à encaisser par le livreur : solde d'une précommande (total − acompte payé en ligne) ou
+    // paiement à la livraison, réparti sur les jours de livraison au prorata des articles de chaque jour.
+    const due =
+      order.payment_status === "acompte_paye" || order.payment_status === "acompte_a_verifier"
+        ? Math.max(order.total - order.deposit_required, 0)
+        : order.payment_status === "a_la_livraison"
+          ? order.total
+          : 0;
+    const orderLines = items.filter((l) => l.order_id === order.id);
+    const sumAll = orderLines.reduce((t, l) => t + l.amount, 0) || 1;
+    const days = [...allDays].sort();
+    const collectByDay = new Map<string, number>();
+    let given = 0;
+    days.forEach((d, i) => {
+      const part =
+        i === days.length - 1
+          ? due - given
+          : Math.round(
+              (due * orderLines.filter((l) => l.day_date === d).reduce((t, l) => t + l.amount, 0)) /
+                sumAll,
+            );
+      collectByDay.set(d, part);
+      given += part;
+    });
     return [...byDay.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, lines]) => ({ order, date, lines, deliveries: allDays.size }));
+      .map(([date, lines]) => ({
+        order,
+        date,
+        lines,
+        deliveries: allDays.size,
+        collect: collectByDay.get(date) ?? 0,
+      }));
   });
 }
 
@@ -275,7 +305,7 @@ function deliveryLine(order: Order, deliveries: number) {
   return `<div class="note">Zone : ${esc(order.delivery_zone)} · ${esc(fee)}</div>`;
 }
 
-function ticketHtml(order: Order, date: string, lines: OrderItem[], deliveries = 1) {
+function ticketHtml(order: Order, date: string, lines: OrderItem[], deliveries = 1, collect = 0) {
   const amount = lines.reduce((s, l) => s + l.amount, 0);
   // Commande d'abonné entièrement prise en charge : rien à encaisser à la livraison.
   const paid = order.payment_status === "paye" || order.payment_status === "abonnement";
@@ -293,13 +323,19 @@ function ticketHtml(order: Order, date: string, lines: OrderItem[], deliveries =
     <ul>${shown.map((l) => `<li><b class="num">${l.quantity} ×</b> ${esc(l.product_name)}</li>`).join("")}${
       hidden > 0 ? `<li class="muted">+ ${hidden} autre(s) article(s)</li>` : ""
     }</ul>
-    <footer><span class="num">${esc(formatPrice(amount))}</span><span class="pay ${paid ? "paid" : ""}">${
-      order.payment_status === "abonnement"
-        ? "Abonnement"
-        : paid
-          ? "Payé"
-          : esc(PAYMENT_STATUS_LABELS[order.payment_status] ?? "À encaisser")
-    }</span></footer>
+    <footer>${
+      collect > 0
+        ? `<span class="num">À encaisser : ${esc(formatPrice(collect))}</span><span class="pay">${
+            order.payment_status === "a_la_livraison" ? "Non payé" : "Acompte payé"
+          }</span>`
+        : `<span class="num">${esc(formatPrice(amount))}</span><span class="pay ${paid ? "paid" : ""}">${
+            order.payment_status === "abonnement"
+              ? "Abonnement"
+              : paid
+                ? "Payé"
+                : esc(PAYMENT_STATUS_LABELS[order.payment_status] ?? "À encaisser")
+          }</span>`
+    }</footer>
   </article>`;
 }
 
@@ -372,7 +408,9 @@ export function printTickets(
     alert("Aucun ticket à imprimer pour cette sélection.");
     return;
   }
-  const html = tickets.map((t) => ticketHtml(t.order, t.date, t.lines, t.deliveries)).join("");
+  const html = tickets
+    .map((t) => ticketHtml(t.order, t.date, t.lines, t.deliveries, t.collect))
+    .join("");
   openPrintWindow(
     `${title} (${tickets.length} ticket${tickets.length > 1 ? "s" : ""})`,
     format === "a4" ? `<div class="sheet">${html}</div>` : `<div class="roll">${html}</div>`,
