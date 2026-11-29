@@ -246,6 +246,88 @@ export function printOrders(orders: Order[], items: OrderItem[], title: string) 
 
 const MAX_TICKET_LINES = 6;
 
+/**
+ * Reste à encaisser par le livreur pour chaque jour de livraison d'une commande : solde d'une précommande
+ * (total − acompte payé en ligne) ou paiement à la livraison, réparti au prorata des articles de chaque jour.
+ * Frais de livraison en plus (une livraison par jour).
+ */
+export function collectByDay(order: Order, orderLines: OrderItem[]) {
+  const due =
+    order.status === "annulee"
+      ? 0
+      : order.payment_status === "acompte_paye" || order.payment_status === "acompte_a_verifier"
+        ? Math.max(order.total - order.deposit_required, 0)
+        : order.payment_status === "a_la_livraison"
+          ? order.total
+          : 0;
+  const days = [...new Set(orderLines.map((l) => l.day_date))].sort();
+  const sumAll = orderLines.reduce((t, l) => t + l.amount, 0) || 1;
+  const out = new Map<string, number>();
+  let given = 0;
+  days.forEach((d, i) => {
+    const dayAmount = orderLines.filter((l) => l.day_date === d).reduce((t, l) => t + l.amount, 0);
+    const part = i === days.length - 1 ? due - given : Math.round((due * dayAmount) / sumAll);
+    out.set(d, part);
+    given += part;
+  });
+  return out;
+}
+
+/** Frais de livraison d'un jour (frais de la commande répartis sur ses jours de livraison). */
+export function deliveryFeeForDay(order: Order, orderLines: OrderItem[]) {
+  const days = new Set(orderLines.map((l) => l.day_date)).size || 1;
+  return order.status === "annulee" ? 0 : Math.round((order.delivery_fee ?? 0) / days);
+}
+
+/** Récap du livreur pour un jour : à encaisser par livraison, avec le total, et une case à cocher. */
+export function printCourierRecap(orders: Order[], items: OrderItem[], day: string) {
+  const rows = orders
+    .filter((o) => o.status !== "annulee")
+    .map((order) => {
+      const lines = items.filter((i) => i.order_id === order.id);
+      const dayLines = lines.filter((l) => l.day_date === day);
+      if (dayLines.length === 0) return null;
+      return {
+        order,
+        dayLines,
+        collect: collectByDay(order, lines).get(day) ?? 0,
+        fee: deliveryFeeForDay(order, lines),
+      };
+    })
+    .filter((r): r is NonNullable<typeof r> => r !== null);
+  const totalCollect = rows.reduce((t, r) => t + r.collect, 0);
+  const totalFees = rows.reduce((t, r) => t + r.fee, 0);
+  const body = rows
+    .map(
+      ({ order, dayLines, collect, fee }) => `<tr>
+        <td><span class="strong">${esc(order.first_name)} ${esc(order.last_name)}</span><br />${esc(order.phone)}<br /><span class="muted">${esc(order.reference)}</span></td>
+        <td>${esc(order.address)}${order.delivery_zone ? `<br /><span class="muted">Zone : ${esc(order.delivery_zone)}</span>` : ""}</td>
+        <td>${dayLines.map((l) => `${l.quantity} × ${esc(l.product_name)}`).join("<br />")}</td>
+        <td class="right num strong">${collect > 0 ? esc(formatPrice(collect)) : "Payé"}</td>
+        <td class="right num">${fee > 0 ? esc(formatPrice(fee)) : "—"}</td>
+        <td class="right num strong">${esc(formatPrice(collect + fee))}</td>
+        <td class="center"><span class="write" style="min-width:28px"></span></td>
+      </tr>`,
+    )
+    .join("");
+  openPrintWindow(
+    `Récap livreur — ${formatDay(day)}`,
+    `<div class="doc">
+      ${docHead("Récap livreur", formatDay(day))}
+      <div class="summary">
+        <div><span class="muted">Livraisons</span><b class="num">${rows.length}</b></div>
+        <div><span class="muted">Plats à encaisser</span><b class="num">${esc(formatPrice(totalCollect))}</b></div>
+        <div><span class="muted">Frais de livraison</span><b class="num">${esc(formatPrice(totalFees))}</b></div>
+        <div><span class="muted">Total à rapporter</span><b class="num">${esc(formatPrice(totalCollect + totalFees))}</b></div>
+      </div>
+      <table><thead><tr><th>Client</th><th>Adresse</th><th>Articles</th><th class="right">À encaisser</th><th class="right">Livraison</th><th class="right">Total</th><th>Encaissé</th></tr></thead>
+      <tbody>${body}</tbody></table>
+      <p class="doc-foot">« Payé » : rien à encaisser pour les plats (payés en ligne ou abonnement). Les frais de livraison se règlent toujours au livreur.</p>
+    </div>`,
+    DOC_CSS,
+  );
+}
+
 /** Un ticket par commande et par jour de livraison. */
 function ticketsOf(orders: Order[], items: OrderItem[], day?: string) {
   return orders.flatMap((order) => {
@@ -257,30 +339,10 @@ function ticketsOf(orders: Order[], items: OrderItem[], day?: string) {
       if (day && line.day_date !== day) continue;
       byDay.set(line.day_date, [...(byDay.get(line.day_date) ?? []), line]);
     }
-    // Reste à encaisser par le livreur : solde d'une précommande (total − acompte payé en ligne) ou
-    // paiement à la livraison, réparti sur les jours de livraison au prorata des articles de chaque jour.
-    const due =
-      order.payment_status === "acompte_paye" || order.payment_status === "acompte_a_verifier"
-        ? Math.max(order.total - order.deposit_required, 0)
-        : order.payment_status === "a_la_livraison"
-          ? order.total
-          : 0;
-    const orderLines = items.filter((l) => l.order_id === order.id);
-    const sumAll = orderLines.reduce((t, l) => t + l.amount, 0) || 1;
-    const days = [...allDays].sort();
-    const collectByDay = new Map<string, number>();
-    let given = 0;
-    days.forEach((d, i) => {
-      const part =
-        i === days.length - 1
-          ? due - given
-          : Math.round(
-              (due * orderLines.filter((l) => l.day_date === d).reduce((t, l) => t + l.amount, 0)) /
-                sumAll,
-            );
-      collectByDay.set(d, part);
-      given += part;
-    });
+    const collectMap = collectByDay(
+      order,
+      items.filter((l) => l.order_id === order.id),
+    );
     return [...byDay.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, lines]) => ({
@@ -288,7 +350,7 @@ function ticketsOf(orders: Order[], items: OrderItem[], day?: string) {
         date,
         lines,
         deliveries: allDays.size,
-        collect: collectByDay.get(date) ?? 0,
+        collect: collectMap.get(date) ?? 0,
       }));
   });
 }

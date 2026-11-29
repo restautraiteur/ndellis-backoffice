@@ -41,7 +41,13 @@ import {
   PAYMENT_STATUSES,
   PAYMENT_STATUS_LABELS,
 } from "@core/lib/format";
-import { printOrders, printTickets } from "@/features/admin/orders/print";
+import {
+  collectByDay,
+  deliveryFeeForDay,
+  printCourierRecap,
+  printOrders,
+  printTickets,
+} from "@/features/admin/orders/print";
 import {
   ConfirmDialog,
   EmptyState,
@@ -578,6 +584,10 @@ export function OrdersPage() {
         </div>
       </div>
 
+      {when === "today" && (
+        <CourierRecap orders={filtered} items={items} itemsByOrder={itemsByOrder} day={today} />
+      )}
+
       {filtered.length === 0 ? (
         <div className="rounded-xl border border-border bg-card shadow-sm">
           <EmptyState
@@ -640,8 +650,12 @@ export function OrdersPage() {
                           <p className="font-semibold">{order.reference}</p>
                           <p className="text-xs text-muted-foreground">
                             {formatCreatedAt(order.created_at)}
-                            {order.order_type === "precommande" && " · Précommande"}
                           </p>
+                          <OrderBadges
+                            order={order}
+                            lines={itemsByOrder.get(order.id) ?? []}
+                            today={today}
+                          />
                           {order.partner_id && (
                             <span className="mr-1 mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
                               {partnerNames.get(order.partner_id) ?? "Entreprise"}
@@ -763,7 +777,11 @@ export function OrdersPage() {
                     {order.partner_id && (
                       <TonePill>{partnerNames.get(order.partner_id) ?? "Entreprise"}</TonePill>
                     )}
-                    {order.order_type === "precommande" && <TonePill>Précommande</TonePill>}
+                    <OrderBadges
+                      order={order}
+                      lines={itemsByOrder.get(order.id) ?? []}
+                      today={today}
+                    />
                   </div>
                   {open && (
                     <div className="border-t border-border bg-secondary/30 p-4">
@@ -826,6 +844,128 @@ function StatusChip({
         {count}
       </span>
     </button>
+  );
+}
+
+const SHORT_DAY = new Intl.DateTimeFormat("fr-FR", {
+  weekday: "long",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const shortDayLabel = (iso: string) => SHORT_DAY.format(new Date(`${iso}T00:00:00Z`));
+
+/**
+ * Étiquettes qui évitent les erreurs : commande ou précommande, pour quel jour, et ce que le livreur
+ * doit encaisser. Une précommande dont le jour est arrivé devient « Précommande du jour ».
+ */
+function OrderBadges({ order, lines, today }: { order: Order; lines: OrderItem[]; today: string }) {
+  const days = [...new Set(lines.map((l) => l.day_date))].sort();
+  const pre = order.order_type === "precommande";
+  const next = days.find((d) => d >= today);
+  const label = days.includes(today)
+    ? pre
+      ? "Précommande du jour"
+      : "Commande du jour"
+    : next
+      ? `${pre ? "Précommande" : "Commande"} · ${shortDayLabel(next)}`
+      : pre
+        ? "Précommande passée"
+        : "Commande passée";
+  const tone = days.includes(today)
+    ? "bg-accent/15 text-accent ring-accent/30"
+    : next
+      ? "bg-[var(--brand-tint)] text-primary ring-primary/20"
+      : "bg-muted text-muted-foreground ring-border";
+  const collect =
+    order.status === "annulee"
+      ? 0
+      : [...collectByDay(order, lines).values()].reduce((a, b) => a + b, 0);
+  return (
+    <span className="mt-1 flex flex-wrap gap-1.5">
+      {!order.partner_id && <TonePill tone={tone}>{label}</TonePill>}
+      {collect > 0 && (
+        <TonePill tone="bg-amber-100 text-amber-900 ring-amber-300">
+          À encaisser : {formatPrice(collect)}
+        </TonePill>
+      )}
+    </span>
+  );
+}
+
+/** Récap du livreur du jour : ce qu'il doit encaisser à chaque livraison, et le total à rapporter. */
+function CourierRecap({
+  orders,
+  items,
+  itemsByOrder,
+  day,
+}: {
+  orders: Order[];
+  items: OrderItem[];
+  itemsByOrder: Map<string, OrderItem[]>;
+  day: string;
+}) {
+  const rows = orders
+    .filter((o) => o.status !== "annulee")
+    .map((o) => {
+      const lines = itemsByOrder.get(o.id) ?? [];
+      if (!lines.some((l) => l.day_date === day)) return null;
+      return { o, collect: collectByDay(o, lines).get(day) ?? 0, fee: deliveryFeeForDay(o, lines) };
+    })
+    .filter((r): r is NonNullable<typeof r> => r !== null);
+  if (rows.length === 0) return null;
+  const totalCollect = rows.reduce((t, r) => t + r.collect, 0);
+  const totalFees = rows.reduce((t, r) => t + r.fee, 0);
+  return (
+    <section className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold text-amber-950">Récap livreur · aujourd'hui</h2>
+          <p className="text-sm text-amber-900/80">
+            {rows.length} livraison{rows.length > 1 ? "s" : ""} · plats à encaisser{" "}
+            <b>{formatPrice(totalCollect)}</b> · livraison <b>{formatPrice(totalFees)}</b> · total à
+            rapporter <b>{formatPrice(totalCollect + totalFees)}</b>
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          className="bg-card"
+          onClick={() => printCourierRecap(orders, items, day)}
+        >
+          <Printer className="size-4" /> Imprimer le récap
+        </Button>
+      </div>
+      <ul className="mt-3 divide-y divide-amber-200 rounded-lg border border-amber-200 bg-card text-sm">
+        {rows.map(({ o, collect, fee }) => (
+          <li key={o.id} className="flex items-center justify-between gap-3 px-3 py-2">
+            <span className="min-w-0">
+              <span className="block truncate font-medium">
+                {o.first_name} {o.last_name}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {o.reference}
+                {o.delivery_zone ? ` · ${o.delivery_zone}` : ""}
+              </span>
+            </span>
+            <span className="shrink-0 text-right">
+              <span
+                className={cn(
+                  "block font-semibold tabular-nums",
+                  collect > 0 ? "text-amber-900" : "text-emerald-700",
+                )}
+              >
+                {collect > 0 ? `À encaisser ${formatPrice(collect)}` : "Plats payés"}
+              </span>
+              {fee > 0 && (
+                <span className="block text-xs text-muted-foreground">
+                  + livraison {formatPrice(fee)}
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
