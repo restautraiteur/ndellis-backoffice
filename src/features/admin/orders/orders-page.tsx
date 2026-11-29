@@ -786,7 +786,6 @@ function StatusChip({
   );
 }
 
-/** Reste de l'argent à recevoir : solde d'une précommande ou paiement à la livraison. */
 /** Payée (en ligne, à la livraison ou acompte), hors annulations. */
 function isPaid(order: Order) {
   return order.status !== "annulee" && ["paye", "acompte_paye"].includes(order.payment_status);
@@ -800,6 +799,7 @@ function awaitsPayment(order: Order) {
   );
 }
 
+/** Reste de l'argent à recevoir : solde d'une précommande ou paiement à la livraison. */
 function toCollect(order: Order) {
   return (
     order.status !== "annulee" &&
