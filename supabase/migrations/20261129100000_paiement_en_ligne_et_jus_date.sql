@@ -1,5 +1,5 @@
--- 1. Tout se paie en ligne, en entier : plus de « payer à la livraison », plus d'acompte de 1 500 F.
---    (Les frais de livraison restent payés au livreur.)
+-- 1. Plus de « payer à la livraison » : commande du jour payée en entier en ligne ; précommande avec
+--    acompte de 1 500 F par plat en ligne (inchangé). Frais de livraison toujours payés au livreur.
 -- 2. Jus commandés seuls : le client choisit le jour de livraison (aujourd'hui → J+7).
 -- p_customer.juice_date (facultatif) ; un jour suivant = précommande, jus payés en entier en ligne.
 -- Avec des plats dans le panier, rien ne change : les jus suivent le premier jour du menu.
@@ -161,17 +161,18 @@ begin
   end if;
 
   v_delivery_date := coalesce(v_delivery_date, v_today);
-  -- Tout se paie en ligne, en entier : plus de paiement à la livraison ni d'acompte (décision du 29 nov. 2026).
-  -- Seuls les frais de livraison restent payés au livreur.
+  -- Plus de « payer à la livraison » (décision du 29 nov. 2026) : une commande du jour se paie en entier en
+  -- ligne ; une précommande garde son acompte en ligne. Les frais de livraison restent payés au livreur.
   if v_on_delivery then
     raise exception 'Le paiement à la livraison n''est plus proposé : votre commande se paie en ligne.';
   end if;
   -- Les jus sont livrés avec le premier jour : payés maintenant s'il s'agit d'aujourd'hui.
   -- Jus seuls précommandés : payés en entier à la commande (pas d'acompte sur un jus).
   if v_delivery_date <= v_today or v_juice_preorder then v_due := v_due + v_juice_total; end if;
-  -- Précommande : « deposit_required » = montant payé en ligne = la totalité (plus d'acompte partiel).
+  -- Précommande : acompte de 1 500 F par plat des jours suivants (plats du jour et jus du jour en entier) ;
+  -- le reste est réglé à la livraison. Jus seuls précommandés : payés en entier.
   if v_is_preorder and v_total - v_discount > 0 then
-    v_deposit := v_total - v_discount;
+    v_deposit := greatest(v_due, least(1500, v_total - v_discount));
   end if;
 
   -- Frais de livraison (payés au livreur, hors paiement en ligne) : une livraison par jour ; les jours

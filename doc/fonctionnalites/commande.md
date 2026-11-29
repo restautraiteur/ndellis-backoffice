@@ -39,10 +39,11 @@ Le client vérifie son panier, donne ses coordonnées de livraison et paie.
 - Une précommande réglée en entier passe en « Payé » (et non « Acompte payé ») au retour du paiement.
 - Back-office › Commandes : filtre « À venir (précommandes) », combinable avec les statuts.
 
-## Tout se paie en ligne (décision du 29 nov. 2026)
+## Paiement : plus de « payer à la livraison » (décision du 29 nov. 2026)
 
-- Plus de « Payer à la livraison » ni d'acompte de 1 500 F : chaque commande (du jour ou précommande, plats et jus) se paie **en entier** en ligne (Bictorys).
-- Seuls les **frais de livraison** restent payés au livreur.
-- Base : `place_order` refuse `payment_method = 'livraison'` et met `deposit_required` = total pour une précommande (migration `20261129100000_paiement_en_ligne_et_jus_date.sql`).
-- Les anciennes commandes « à la livraison » ou « acompte payé » restent visibles dans le filtre « À encaisser » du back-office.
-- Abonnements inchangés : en une fois ou la moitié, en ligne ou « Être appelé ».
+- **Commande du jour** : payée **en entier** en ligne (Bictorys).
+- **Précommande** (plat d'un jour suivant) : **acompte de 1 500 F par plat** en ligne, le reste à la livraison. Les précommandes servent à prévoir la production.
+- **Jus seuls précommandés** : payés en entier en ligne.
+- Les frais de livraison restent payés au livreur.
+- Base : `place_order` refuse `payment_method = 'livraison'` (migration `20261129100000_paiement_en_ligne_et_jus_date.sql`).
+- Back-office › Commandes : filtre « Précommandes » et filtre « À venir (précommandes) ».

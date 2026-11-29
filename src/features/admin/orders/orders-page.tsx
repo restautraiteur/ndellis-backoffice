@@ -234,7 +234,9 @@ export function OrdersPage() {
             ? base.filter(isPaid)
             : status === "attente"
               ? base.filter(awaitsPayment)
-              : base.filter((o) => o.status === status),
+              : status === "precommandes"
+                ? base.filter(isPreorderOrder)
+                : base.filter((o) => o.status === status),
     [base, status],
   );
 
@@ -555,6 +557,13 @@ export function OrdersPage() {
           >
             Paiement en attente
           </StatusChip>
+          <StatusChip
+            active={status === "precommandes"}
+            onClick={() => setStatus("precommandes")}
+            count={base.filter(isPreorderOrder).length}
+          >
+            Précommandes
+          </StatusChip>
           <span aria-hidden="true" className="mx-1 hidden w-px self-stretch bg-border sm:block" />
           {ORDER_STATUSES.map((value) => (
             <StatusChip
@@ -838,6 +847,11 @@ function matchesWhen(lines: OrderItem[], when: When, today: string) {
   if (when === "today") return lines.some((i) => i.day_date === today);
   if (when === "upcoming") return lines.some((i) => i.day_date > today);
   return lines.length > 0 && lines.every((i) => i.day_date < today);
+}
+
+/** Précommande (au moins un plat ou un jus pour un jour suivant, acompte payé en ligne), hors annulations. */
+function isPreorderOrder(order: Order) {
+  return order.status !== "annulee" && order.order_type === "precommande" && !order.partner_id;
 }
 
 /** Payée (en ligne, à la livraison ou acompte), hors annulations. */
