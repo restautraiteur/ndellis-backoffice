@@ -507,8 +507,6 @@ type PlanDraft = {
   name: string;
   meals: string;
   price: string;
-  /** Supplément jus par repas (vide ou 0 = pas d'option jus). */
-  juice: string;
   delivery: boolean;
   active: boolean;
 };
@@ -518,16 +516,13 @@ function Plans({ plans }: { plans: Plan[] }) {
   const [draft, setDraft] = useState<PlanDraft | null>(null);
   const meals = Number(draft?.meals);
   const price = Number(draft?.price);
-  const juice = Number(draft?.juice || 0);
   const valid =
     !!draft?.name.trim() &&
     Number.isInteger(meals) &&
     meals >= 1 &&
     meals <= 60 &&
     Number.isInteger(price) &&
-    price >= 0 &&
-    Number.isInteger(juice) &&
-    juice >= 0;
+    price >= 0;
 
   const save = useMutation({
     mutationFn: async (value: PlanDraft) => {
@@ -536,7 +531,6 @@ function Plans({ plans }: { plans: Plan[] }) {
         meals_count: Number(value.meals),
         price: Number(value.price),
         delivery_included: value.delivery,
-        juice_price: Number(value.juice || 0),
         active: value.active,
       };
       const { error } = value.id
@@ -563,9 +557,7 @@ function Plans({ plans }: { plans: Plan[] }) {
           </p>
         </div>
         <Button
-          onClick={() =>
-            setDraft({ name: "", meals: "", price: "", juice: "", delivery: false, active: true })
-          }
+          onClick={() => setDraft({ name: "", meals: "", price: "", delivery: true, active: true })}
         >
           <Plus className="size-4" /> Nouvelle formule
         </Button>
@@ -590,9 +582,6 @@ function Plans({ plans }: { plans: Plan[] }) {
                 <span className="block font-medium">{p.name}</span>
                 <span className="block text-xs text-muted-foreground">
                   {p.delivery_included ? "Livraison incluse" : "Sans livraison"}
-                  {p.juice_price > 0
-                    ? ` · avec jus : + ${formatPrice(p.juice_price)} / repas (${formatPrice(p.price + p.juice_price * p.meals_count)})`
-                    : ""}
                   {p.active ? "" : " · inactive"}
                 </span>
               </span>
@@ -607,7 +596,6 @@ function Plans({ plans }: { plans: Plan[] }) {
                     name: p.name,
                     meals: String(p.meals_count),
                     price: String(p.price),
-                    juice: p.juice_price ? String(p.juice_price) : "",
                     delivery: p.delivery_included,
                     active: p.active,
                   })
@@ -658,24 +646,6 @@ function Plans({ plans }: { plans: Plan[] }) {
                     onChange={(e) => setDraft({ ...draft, price: e.target.value })}
                   />
                 </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="pl-juice">Option « avec jus » : supplément par repas (FCFA)</Label>
-                <Input
-                  id="pl-juice"
-                  type="number"
-                  min={0}
-                  placeholder="Vide = pas d'option jus"
-                  value={draft.juice}
-                  onChange={(e) => setDraft({ ...draft, juice: e.target.value })}
-                />
-                {juice > 0 && Number.isInteger(meals) && meals > 0 && Number.isInteger(price) && (
-                  <p className="text-xs text-muted-foreground">
-                    Avec jus : {formatPrice(price)} + {meals} × {formatPrice(juice)} ={" "}
-                    <strong>{formatPrice(price + juice * meals)}</strong>. Un jus 250 ml est offert
-                    avec chaque repas.
-                  </p>
-                )}
               </div>
               <label className="flex items-center gap-3 text-sm">
                 <Switch

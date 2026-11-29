@@ -7,8 +7,6 @@ export type Plan = {
   meals_count: number;
   price: number;
   delivery_included: boolean;
-  /** Supplément par repas pour l'option « avec jus » (0 = pas d'option). */
-  juice_price: number;
   active: boolean;
   sort_order: number;
 };
