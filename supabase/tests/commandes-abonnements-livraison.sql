@@ -559,6 +559,29 @@ do $$ declare v_id uuid; t text; v_msg text; begin
   update products set juice_type = 'jus' where id = v_id;
 end $$;
 
+-- Jus commandés seuls : jour de livraison choisi par le client
+do $$ declare r jsonb; v_price int; v_msg text; v_day date := (now() at time zone 'UTC')::date; begin
+  update product_variants set stock = 50 where id = qa.id('jus250');
+  select price into v_price from product_variants where id = qa.id('jus250');
+  r := place_order(qa.cust(), jsonb_build_array(qa.jv('jus250', 2)));
+  perform qa.t('Jus', 'J4 Jus seuls sans date : commande du jour, livrés aujourd''hui',
+    r->>'order_type' = 'immediate' and (select day_date from order_items where order_id = (r->>'order_id')::uuid limit 1) = v_day, r::text);
+  r := place_order(qa.cust('77 111 22 33', jsonb_build_object('juice_date', v_day + 3)), jsonb_build_array(qa.jv('jus250', 2)));
+  perform qa.t('Jus', 'J5 Jus seuls pour dans 3 jours : précommande livrée ce jour-là, payée en entier (pas d''acompte partiel)',
+    r->>'order_type' = 'precommande' and (r->>'deposit_required')::int = 2 * v_price
+    and (select day_date from order_items where order_id = (r->>'order_id')::uuid limit 1) = v_day + 3, r::text);
+  begin r := place_order(qa.cust('77 111 22 33', jsonb_build_object('juice_date', v_day + 8)), jsonb_build_array(qa.jv('jus250', 1))); v_msg := null;
+  exception when others then v_msg := sqlerrm; end;
+  perform qa.t('Jus', 'J6 Date au-delà de 7 jours ou passée refusée', v_msg ilike '%7 jours%', coalesce(v_msg, 'ACCEPTÉ'));
+  begin r := place_order(qa.cust('77 111 22 33', jsonb_build_object('juice_date', v_day + 2, 'payment_method', 'livraison')), jsonb_build_array(qa.jv('jus250', 1))); v_msg := null;
+  exception when others then v_msg := sqlerrm; end;
+  perform qa.t('Jus', 'J7 Jus précommandés : pas de paiement à la livraison', v_msg ilike '%livraison%', coalesce(v_msg, 'ACCEPTÉ'));
+  r := place_order(qa.cust('77 111 22 33', jsonb_build_object('juice_date', v_day + 5)), jsonb_build_array(qa.dp('thieb_w1', 1), qa.jv('jus250', 1)));
+  perform qa.t('Jus', 'J8 Avec un plat : la date des jus est ignorée, ils suivent le jour du plat',
+    (select day_date from order_items where order_id = (r->>'order_id')::uuid and category = 'jus') =
+    (select day_date from order_items where order_id = (r->>'order_id')::uuid and category <> 'jus' limit 1), r::text);
+end $$;
+
 -- Bictorys : versement d'abonnement payé en ligne
 do $$ declare r jsonb; v_sub uuid; v_pay uuid; st text; ps text; v_msg text; begin
   r := create_subscription(qa.id('plan5'), qa.d('thieb_w4'), '{"name":"Awa Bictorys","phone":"771112299","payment":"en_ligne"}');

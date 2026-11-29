@@ -29,3 +29,12 @@ Le client vérifie son panier, donne ses coordonnées de livraison et paie.
 
 ## Points relevés par l'audit
 - Deux commandes passées au même moment peuvent recevoir la même référence, et l'une des deux est alors refusée.
+
+## Jus commandés seuls : jour de livraison au choix (29 nov. 2026)
+
+- Panier sans plat : le client choisit le jour de livraison des jus, d'aujourd'hui à J+7 (« Aujourd'hui », « Demain », « Mar 1 »…).
+- Un jour suivant = **précommande**, payée **en entier** en ligne à la commande (pas d'acompte partiel, pas de paiement à la livraison).
+- Avec des plats dans le panier, rien ne change : les jus sont livrés avec le premier jour du menu.
+- Base : `place_order` lit `p_customer.juice_date` (migration `20261129100000_jus_seuls_date_livraison.sql`) ; tests J4 à J8.
+- Une précommande réglée en entier passe en « Payé » (et non « Acompte payé ») au retour du paiement.
+- Back-office › Commandes : filtre « À venir (précommandes) », combinable avec les statuts.
