@@ -133,41 +133,43 @@ begin
   r := place_order(qa.cust(), jsonb_build_array(qa.dp('cheap_today', 1)));
   perform qa.t('Commande', 'C2 Deuxième commande du jour : référence -002', r->>'reference' like '%-002', r->>'reference');
 
-  -- C3 précommande 1 plat à 3 500 F → acompte 1 500 F
+  -- C3 précommande 1 plat à 3 500 F → payée en entier en ligne (plus d'acompte depuis le 29 nov. 2026)
   r := place_order(qa.cust(), jsonb_build_array(qa.dp('thieb_w1', 1)));
-  perform qa.t('Commande', 'C3 Précommande 1 plat (3 500 F) : acompte 1 500 F',
-    r->>'order_type' = 'precommande' and (r->>'deposit_required')::int = 1500 and (r->>'total')::int = 3500, r::text);
+  perform qa.t('Commande', 'C3 Précommande 1 plat (3 500 F) : payée en entier en ligne (3 500 F)',
+    r->>'order_type' = 'precommande' and (r->>'deposit_required')::int = 3500 and (r->>'total')::int = 3500, r::text);
 
-  -- C4 précommande 2 plats → acompte 3 000 F
+  -- C4 précommande 2 plats → 6 000 F en ligne
   r := place_order(qa.cust(), jsonb_build_array(qa.dp('thieb_w1', 1), qa.dp('yassa_w2', 1)));
-  perform qa.t('Commande', 'C4 Précommande 2 plats (2 jours) : acompte 2 × 1 500 = 3 000 F',
-    (r->>'deposit_required')::int = 3000 and (r->>'total')::int = 6000, r::text);
+  perform qa.t('Commande', 'C4 Précommande 2 plats (2 jours) : 6 000 F payés en ligne',
+    (r->>'deposit_required')::int = 6000 and (r->>'total')::int = 6000, r::text);
 
-  -- C5 panier mixte : plat du jour 2 500 + plat futur 3 500 + jus 1 000 → 2 500 + 1 500 + 1 000 = 5 000
+  -- C5 panier mixte : plat du jour 2 500 + plat futur 3 500 + jus 1 000 → 7 000 F en ligne
   r := place_order(qa.cust(), jsonb_build_array(qa.dp('yassa_today', 1), qa.dp('thieb_w2', 1), qa.jv('jus250', 1)));
-  perform qa.t('Commande', 'C5 Panier mixte (jour + futur + jus) : à payer maintenant 5 000 F sur 7 000 F',
-    r->>'order_type' = 'precommande' and (r->>'deposit_required')::int = 5000 and (r->>'total')::int = 7000, r::text);
+  perform qa.t('Commande', 'C5 Panier mixte (jour + futur + jus) : 7 000 F payés en ligne, rien à la livraison',
+    r->>'order_type' = 'precommande' and (r->>'deposit_required')::int = 7000 and (r->>'total')::int = 7000, r::text);
 
-  -- C6 plat futur moins cher que 1 500 F → acompte = prix du plat
+  -- C6 plat futur à 1 000 F → 1 000 F
   r := place_order(qa.cust(), jsonb_build_array(qa.dp('cheap_w1', 1)));
-  perform qa.t('Commande', 'C6 Précommande d''un plat à 1 000 F : acompte 1 000 F (pas plus que le prix)',
+  perform qa.t('Commande', 'C6 Précommande d''un plat à 1 000 F : 1 000 F en ligne',
     (r->>'deposit_required')::int = 1000, r::text);
 
-  -- C7 précommande + jus : le jus suit le 1er jour (futur) → pas payé maintenant
+  -- C7 précommande + jus : le jus suit le 1er jour (futur), tout est payé en ligne
   r := place_order(qa.cust(), jsonb_build_array(qa.dp('thieb_w1', 1), qa.jv('jus250', 2)));
-  perform qa.t('Commande', 'C7 Précommande + 2 jus : jus livrés avec le plat, acompte 1 500 F seulement',
-    (r->>'deposit_required')::int = 1500 and (r->>'total')::int = 5500, r::text);
+  perform qa.t('Commande', 'C7 Précommande + 2 jus : jus livrés avec le plat, 5 500 F payés en ligne',
+    (r->>'deposit_required')::int = 5500 and (r->>'total')::int = 5500, r::text);
 
   -- C8 jus seuls → commande du jour, total payé
   r := place_order(qa.cust(), jsonb_build_array(qa.jv('jus250', 1)));
   perform qa.t('Commande', 'C8 Jus seuls : commande immédiate, 1 000 F à payer',
     r->>'order_type' = 'immediate' and (r->>'total')::int = 1000, r::text);
 
-  -- C9 paiement à la livraison (commande du jour)
-  r := place_order(qa.cust(p_extra => '{"payment_method":"livraison"}'), jsonb_build_array(qa.dp('thieb_today', 1)));
-  select * into o from orders where id = (r->>'order_id')::uuid;
-  perform qa.t('Commande', 'C9 Paiement à la livraison (commande du jour) : statut « à la livraison »',
-    o.payment_status = 'a_la_livraison' and o.payment_method = 'livraison', o.payment_status);
+  -- C9 paiement à la livraison : plus proposé (tout se paie en ligne)
+  begin
+    r := place_order(qa.cust(p_extra => '{"payment_method":"livraison"}'), jsonb_build_array(qa.dp('thieb_today', 1)));
+    v_ref := null;
+  exception when others then v_ref := sqlerrm; end;
+  perform qa.t('Commande', 'C9 Paiement à la livraison refusé : la commande se paie en ligne',
+    v_ref ilike '%paie en ligne%', coalesce(v_ref, 'ACCEPTÉ'));
 
   -- C10 champs facultatifs enregistrés, espaces retirés
   r := place_order(qa.cust('  77 000 00 00 ', '{"address_extra":"  Villa 12 ","landmark":"","instructions":"Sonner"}'), jsonb_build_array(qa.dp('thieb_w1')));
@@ -194,7 +196,7 @@ select qa.err('Commande', 'C17 Jour passé (hier) refusé', $$select place_order
 select qa.err('Commande', 'C18 Menu non publié (brouillon) refusé', $$select place_order(qa.cust(), jsonb_build_array(qa.dp('draft')))$$, 'pas disponible');
 select qa.err('Commande', 'C19 Stock insuffisant refusé (5 portions de Yassa)', $$select place_order(qa.cust(), jsonb_build_array(qa.dp('yassa_w4', 6)))$$, 'il ne reste que 5');
 select qa.err('Commande', 'C19 Stock de jus insuffisant refusé', $$select place_order(qa.cust(), jsonb_build_array(qa.jv('jus15', 3)))$$, 'il ne reste que 2');
-select qa.err('Commande', 'C20 Paiement à la livraison refusé pour une précommande', $$select place_order(qa.cust(p_extra => '{"payment_method":"livraison"}'), jsonb_build_array(qa.dp('thieb_w1')))$$, 'réservé aux commandes du jour');
+select qa.err('Commande', 'C20 Paiement à la livraison refusé pour une précommande', $$select place_order(qa.cust(p_extra => '{"payment_method":"livraison"}'), jsonb_build_array(qa.dp('thieb_w1')))$$, 'paie en ligne');
 
 do $$ begin
   update product_variants set is_active = false where id = qa.id('jus15');
@@ -287,8 +289,8 @@ begin
   perform qa.t('Abonnement', 'A3 Abonnement non confirmé : le repas n''est pas pris en charge (message clair)',
     (r->>'ok')::boolean and not (r->'days'->0->>'covered')::boolean and r->'days'->0->>'reason' ilike '%pas encore confirmé%', r::text);
   r := place_order(qa.cust('775554433', jsonb_build_object('subscription_pin', v_pin)), jsonb_build_array(qa.dp('thieb_w1')));
-  perform qa.t('Abonnement', 'A3 Commande pendant l''attente : payée normalement (acompte 1 500 F)',
-    r->'subscription' = 'null'::jsonb and (r->>'deposit_required')::int = 1500, r::text);
+  perform qa.t('Abonnement', 'A3 Commande pendant l''attente : payée normalement, en entier (3 500 F)',
+    r->'subscription' = 'null'::jsonb and (r->>'deposit_required')::int = 3500, r::text);
   update orders set status = 'annulee' where id = (r->>'order_id')::uuid;
 
   -- A4 le gérant confirme et encaisse le total
@@ -323,8 +325,8 @@ begin
   -- A8 deux plats le même jour : le moins cher est couvert
   r := place_order(qa.cust('775554433', jsonb_build_object('subscription_pin', v_pin)), jsonb_build_array(qa.dp('thieb_w2'), qa.dp('yassa_w2')));
   select * into o from orders where id = (r->>'order_id')::uuid;
-  perform qa.t('Abonnement', 'A8 Deux plats le même jour : le moins cher (2 500) offert, l''autre (3 500) à payer, acompte 1 500',
-    o.subscription_discount = 2500 and o.total = 3500 and o.deposit_required = 1500, format('remise=%s total=%s acompte=%s', o.subscription_discount, o.total, o.deposit_required));
+  perform qa.t('Abonnement', 'A8 Deux plats le même jour : le moins cher (2 500) offert, l''autre (3 500) payé en entier',
+    o.subscription_discount = 2500 and o.total = 3500 and o.deposit_required = 3500, format('remise=%s total=%s acompte=%s', o.subscription_discount, o.total, o.deposit_required));
 
   -- A9 plusieurs jours + jus
   r := place_order(qa.cust('775554433', jsonb_build_object('subscription_pin', v_pin)), jsonb_build_array(qa.dp('thieb_w4'), qa.dp('thieb_w5'), qa.jv('jus250', 1)));
@@ -442,17 +444,17 @@ begin
     (select subscription_id from orders where id = (r->>'order_id')::uuid) = v_new, r::text);
 end $$;
 
--- A18 abonné + commande du jour payée à la livraison (plat couvert = rien à encaisser)
+-- A18 abonné + commande du jour avec un jus : plat couvert, jus payé en ligne
 do $$
 declare r jsonb; o record;
 begin
   update subscriptions set start_date = (now() at time zone 'UTC')::date where id = qa.id('subA');
-  r := place_order(qa.cust('775554433', '{"subscription_pin":"4321","payment_method":"livraison"}'), jsonb_build_array(qa.dp('cheap_today'), qa.jv('jus250')));
+  r := place_order(qa.cust('775554433', '{"subscription_pin":"4321"}'), jsonb_build_array(qa.dp('cheap_today'), qa.jv('jus250')));
   select * into o from orders where id = (r->>'order_id')::uuid;
-  perform qa.t('Abonnement', 'A18 Commande du jour à la livraison : plat couvert, jus 1 000 F à encaisser à la livraison',
+  perform qa.t('Abonnement', 'A18 Commande du jour : plat couvert, jus 1 000 F payé en ligne',
     -- Le week-end, l'abonnement (lundi-vendredi) ne couvre pas le plat du jour : tout est à encaisser.
     o.total = case when extract(isodow from (now() at time zone 'UTC')) > 5 then 2000 else 1000 end
-      and o.payment_status = 'a_la_livraison', format('total=%s statut=%s', o.total, o.payment_status));
+      and o.payment_status = 'en_attente_paiement', format('total=%s statut=%s', o.total, o.payment_status));
 end $$;
 
 -- A19 paiement en ligne d'un acompte d'abonnement « moitié » : confirmé tout seul ?
@@ -492,10 +494,10 @@ begin
   select * into o from orders where id = (r->>'order_id')::uuid;
   perform qa.t('Livraison', 'Z1 Commande du jour à Sacré-Cœur : frais 1 500 F enregistrés, total plats inchangé (3 500 F)',
     o.delivery_fee = 1500 and o.delivery_zone = 'Sacré-Cœur' and o.total = 3500 and (r->>'delivery_fee')::int = 1500, format('frais=%s zone=%s total=%s', o.delivery_fee, o.delivery_zone, o.total));
-  -- Z2 précommande sur 2 jours : 2 livraisons, acompte inchangé
+  -- Z2 précommande sur 2 jours : 2 livraisons, frais hors paiement en ligne
   r := place_order(qa.cust(p_extra => jsonb_build_object('delivery_zone_id', z1)), jsonb_build_array(qa.dp('thieb_w1'), qa.dp('yassa_w2')));
-  perform qa.t('Livraison', 'Z2 Précommande sur 2 jours à Ngor : 2 livraisons estimées = 2 000 F, acompte toujours 3 000 F',
-    (r->>'delivery_fee')::int = 2000 and (r->>'delivery_days')::int = 2 and (r->>'deposit_required')::int = 3000, r::text);
+  perform qa.t('Livraison', 'Z2 Précommande sur 2 jours à Ngor : 2 livraisons estimées = 2 000 F, en ligne 6 000 F (frais non inclus)',
+    (r->>'delivery_fee')::int = 2000 and (r->>'delivery_days')::int = 2 and (r->>'deposit_required')::int = 6000, r::text);
   -- Z3 deux plats le même jour + jus : une seule livraison
   r := place_order(qa.cust(p_extra => jsonb_build_object('delivery_zone_id', z1)), jsonb_build_array(qa.dp('thieb_w1'), qa.dp('yassa_w1'), qa.jv('jus250')));
   perform qa.t('Livraison', 'Z3 Deux plats le même jour + un jus : une seule livraison (1 000 F)', (r->>'delivery_fee')::int = 1000, r::text);

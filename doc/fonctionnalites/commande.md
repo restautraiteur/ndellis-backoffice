@@ -35,6 +35,14 @@ Le client vérifie son panier, donne ses coordonnées de livraison et paie.
 - Panier sans plat : le client choisit le jour de livraison des jus, d'aujourd'hui à J+7 (« Aujourd'hui », « Demain », « Mar 1 »…).
 - Un jour suivant = **précommande**, payée **en entier** en ligne à la commande (pas d'acompte partiel, pas de paiement à la livraison).
 - Avec des plats dans le panier, rien ne change : les jus sont livrés avec le premier jour du menu.
-- Base : `place_order` lit `p_customer.juice_date` (migration `20261129100000_jus_seuls_date_livraison.sql`) ; tests J4 à J8.
+- Base : `place_order` lit `p_customer.juice_date` (migration `20261129100000_paiement_en_ligne_et_jus_date.sql`) ; tests J4 à J8.
 - Une précommande réglée en entier passe en « Payé » (et non « Acompte payé ») au retour du paiement.
 - Back-office › Commandes : filtre « À venir (précommandes) », combinable avec les statuts.
+
+## Tout se paie en ligne (décision du 29 nov. 2026)
+
+- Plus de « Payer à la livraison » ni d'acompte de 1 500 F : chaque commande (du jour ou précommande, plats et jus) se paie **en entier** en ligne (Bictorys).
+- Seuls les **frais de livraison** restent payés au livreur.
+- Base : `place_order` refuse `payment_method = 'livraison'` et met `deposit_required` = total pour une précommande (migration `20261129100000_paiement_en_ligne_et_jus_date.sql`).
+- Les anciennes commandes « à la livraison » ou « acompte payé » restent visibles dans le filtre « À encaisser » du back-office.
+- Abonnements inchangés : en une fois ou la moitié, en ligne ou « Être appelé ».
