@@ -20,7 +20,12 @@ import { WeekBoard } from "@/features/admin/menu-planning/components/week-board"
 
 const VIEW_KEY = "admin-menus-view";
 import { DayDialog } from "@/features/admin/menu-planning/components/day-dialog";
-import { ConfirmDialog, PageHeader, TonePill } from "@/features/admin/components/admin-ui";
+import {
+  ConfirmDialog,
+  PageHeader,
+  ProductThumb,
+  TonePill,
+} from "@/features/admin/components/admin-ui";
 
 export function WeeksPage() {
   const queryClient = useQueryClient();
@@ -373,16 +378,26 @@ export function WeeksPage() {
                               )
                             )}
                           </span>
-                          <span className="mt-2 flex-1 space-y-0.5 text-xs text-muted-foreground">
+                          <span className="mt-2 flex-1 space-y-1 text-xs text-muted-foreground">
                             {items.slice(0, 3).map((item) => (
                               <span
                                 key={item.day_product_id}
-                                className={cn("block truncate", !item.is_active && "line-through")}
-                              >
-                                {item.name}
-                                {item.dish_category && (
-                                  <span className="text-primary/70"> · {item.dish_category}</span>
+                                className={cn(
+                                  "flex min-w-0 items-center gap-1.5",
+                                  !item.is_active && "opacity-50",
                                 )}
+                              >
+                                <ProductThumb
+                                  name={item.name}
+                                  photoUrl={item.photo_url}
+                                  className="size-7 rounded-md text-xs"
+                                />
+                                <span className={cn("truncate", !item.is_active && "line-through")}>
+                                  {item.name}
+                                  {item.dish_category && (
+                                    <span className="text-primary/70"> · {item.dish_category}</span>
+                                  )}
+                                </span>
                               </span>
                             ))}
                             {items.length > 3 && (

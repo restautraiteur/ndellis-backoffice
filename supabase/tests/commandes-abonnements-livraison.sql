@@ -622,6 +622,22 @@ do $$ declare r jsonb; v_sub uuid; v_zone uuid; begin
     (r->>'delivery_fee')::int = 0 and (r->>'total')::int = 0, r::text);
 end $$;
 
+-- Jour de service : dimanche (pas de service) → la commande pour lundi est une commande du jour
+do $$ declare r jsonb; v_today date := (now() at time zone 'UTC')::date; v_w1 date := qa.d('thieb_w1'); begin
+  update days set is_open = false where date >= v_today and date < v_w1;
+  r := place_order(qa.cust(), jsonb_build_array(qa.dp('thieb_w1')));
+  perform qa.t('Commande', 'D1 Aucun service avant le prochain jour ouvert : commande du jour, payée en entier',
+    r->>'order_type' = 'immediate' and (r->>'deposit_required')::int = 0, r::text);
+  r := place_order(qa.cust(), jsonb_build_array(qa.dp('thieb_w2')));
+  perform qa.t('Commande', 'D2 Le jour d''après reste une précommande (acompte 1 500 F)',
+    r->>'order_type' = 'precommande' and (r->>'deposit_required')::int = 1500, r::text);
+  update product_variants set stock = 50 where id = qa.id('jus250');
+  r := place_order(qa.cust(), jsonb_build_array(qa.jv('jus250')));
+  perform qa.t('Jus', 'D3 Jus seuls sans date un jour sans service : livrés au prochain jour ouvert',
+    (select day_date from order_items where order_id = (r->>'order_id')::uuid limit 1) = v_w1 and r->>'order_type' = 'immediate', r::text);
+  update days set is_open = true where date >= v_today and date < v_w1;
+end $$;
+
 -- Bictorys : versement d'abonnement payé en ligne
 do $$ declare r jsonb; v_sub uuid; v_pay uuid; st text; ps text; v_msg text; begin
   r := create_subscription(qa.id('plan5'), qa.d('thieb_w4'), '{"name":"Awa Bictorys","phone":"771112299","payment":"en_ligne"}');
