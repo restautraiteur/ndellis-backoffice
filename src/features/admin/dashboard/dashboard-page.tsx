@@ -44,6 +44,7 @@ import { cn } from "@core/lib/utils";
 import { CLIENT } from "@/config/client";
 import { PartnersTodayPanel } from "@/features/admin/partners/partners-today";
 import { MonthOverview } from "@/features/admin/dashboard/month-overview";
+import { PeriodSummary } from "@/features/admin/dashboard/period-summary";
 import { productionLogsQuery } from "@/features/admin/simulation/api";
 import { ProductionDialog } from "@/features/admin/simulation/components/production-dialog";
 
@@ -316,6 +317,8 @@ export function Dashboard() {
           }
         />
       </div>
+
+      <PeriodSummary orders={orders} items={items} day={day} today={today} />
 
       <MonthOverview
         menu={menu}
