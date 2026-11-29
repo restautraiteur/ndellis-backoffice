@@ -584,6 +584,44 @@ do $$ declare r jsonb; v_price int; v_msg text; v_day date := (now() at time zon
     (select day_date from order_items where order_id = (r->>'order_id')::uuid and category <> 'jus' limit 1), r::text);
 end $$;
 
+-- Abonnement « avec jus » (jus 250 ml offert avec chaque repas) et conditions figées à l'inscription
+do $$ declare r jsonb; v_sub uuid; v_zone uuid; begin
+  update product_variants set stock = 50 where id = qa.id('jus250');
+  update subscription_plans set juice_price = 500, delivery_included = false where id = qa.id('plan5');
+  r := create_subscription(qa.id('plan5'), qa.d('thieb_w1'), '{"name":"Abonné Jus","phone":"770009988","with_juice":true}');
+  perform qa.t('Abonnement', 'O1 Option jus : 15 000 + 5 × 500 = 17 500 F, formule « 5 repas + jus »',
+    (r->>'price')::int = 17500 and (r->>'amount_due')::int = 17500 and r->>'plan_name' = '5 repas + jus' and (r->>'juice_included')::boolean, r::text);
+  v_sub := (r->>'id')::uuid; update subscriptions set status = 'active', pin = '7777' where id = v_sub;
+  insert into subscription_payments(subscription_id, amount, method, status) values (v_sub, 17500, 'manuel', 'paye');
+  r := place_order(qa.cust('770009988', '{"subscription_pin":"7777"}'), jsonb_build_array(qa.dp('thieb_w2'), qa.jv('jus250')));
+  perform qa.t('Abonnement', 'O2 Abonné avec jus : repas + jus 250 ml offerts (total 0 F)',
+    (r->>'total')::int = 0 and (r->'subscription'->>'discount')::int = 3500 + 1000, r::text);
+  r := place_order(qa.cust('770009988', '{"subscription_pin":"7777"}'), jsonb_build_array(qa.dp('thieb_w4'), qa.jv('jus250', 2)));
+  perform qa.t('Abonnement', 'O3 Deux jus avec un repas : un seul offert (1 000 F à payer)', (r->>'total')::int = 1000, r::text);
+
+  r := create_subscription(qa.id('plan5'), qa.d('thieb_w1'), '{"name":"Sans Jus","phone":"770007766"}');
+  perform qa.t('Abonnement', 'O4 Même formule sans l''option : 15 000 F', (r->>'price')::int = 15000 and not (r->>'juice_included')::boolean, r::text);
+  v_sub := (r->>'id')::uuid; update subscriptions set status = 'active', pin = '8888' where id = v_sub;
+  insert into subscription_payments(subscription_id, amount, method, status) values (v_sub, 15000, 'manuel', 'paye');
+  r := place_order(qa.cust('770007766', '{"subscription_pin":"8888"}'), jsonb_build_array(qa.dp('thieb_w5'), qa.jv('jus250')));
+  perform qa.t('Abonnement', 'O5 Abonné sans jus : repas offert, jus payé (1 000 F)', (r->>'total')::int = 1000, r::text);
+
+  update subscription_plans set juice_price = 0 where id = qa.id('plan2');
+  perform qa.err('Abonnement', 'O6 Option jus refusée sur une formule qui ne la propose pas',
+    $q$select create_subscription(qa.id('plan2'), qa.d('thieb_w1'), '{"name":"Test","phone":"770001199","with_juice":true}')$q$, 'option jus');
+
+  -- Livraison incluse au moment de l'inscription : conservée si la formule change ensuite
+  select id into v_zone from delivery_zones where active and fee > 0 order by fee desc limit 1;
+  update subscription_plans set delivery_included = true where id = qa.id('plan5');
+  r := create_subscription(qa.id('plan5'), qa.d('thieb_w1'), '{"name":"Livraison Figée","phone":"770005544"}');
+  v_sub := (r->>'id')::uuid; update subscriptions set status = 'active', pin = '9999' where id = v_sub;
+  insert into subscription_payments(subscription_id, amount, method, status) values (v_sub, 15000, 'manuel', 'paye');
+  update subscription_plans set delivery_included = false where id = qa.id('plan5');
+  r := place_order(qa.cust('770005544', jsonb_build_object('subscription_pin', '9999', 'delivery_zone_id', v_zone)), jsonb_build_array(qa.dp('thieb_w6')));
+  perform qa.t('Abonnement', 'O7 Formule passée en « livraison payante » : l''abonné déjà inscrit garde sa livraison offerte',
+    (r->>'delivery_fee')::int = 0 and (r->>'total')::int = 0, r::text);
+end $$;
+
 -- Bictorys : versement d'abonnement payé en ligne
 do $$ declare r jsonb; v_sub uuid; v_pay uuid; st text; ps text; v_msg text; begin
   r := create_subscription(qa.id('plan5'), qa.d('thieb_w4'), '{"name":"Awa Bictorys","phone":"771112299","payment":"en_ligne"}');

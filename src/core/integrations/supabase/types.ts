@@ -1108,6 +1108,7 @@ export type Database = {
       };
       subscription_plans: {
         Row: {
+          juice_price: number;
           active: boolean;
           created_at: string;
           delivery_included: boolean;
@@ -1119,6 +1120,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          juice_price?: number;
           active?: boolean;
           created_at?: string;
           delivery_included?: boolean;
@@ -1130,6 +1132,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          juice_price?: number;
           active?: boolean;
           created_at?: string;
           delivery_included?: boolean;
@@ -1144,6 +1147,8 @@ export type Database = {
       };
       subscriptions: {
         Row: {
+          delivery_included: boolean;
+          juice_included: boolean;
           address: string | null;
           amount_paid: number;
           created_at: string;
@@ -1166,6 +1171,8 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          delivery_included?: boolean;
+          juice_included?: boolean;
           address?: string | null;
           amount_paid?: number;
           created_at?: string;
@@ -1188,6 +1195,8 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          delivery_included?: boolean;
+          juice_included?: boolean;
           address?: string | null;
           amount_paid?: number;
           created_at?: string;

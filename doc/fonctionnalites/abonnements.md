@@ -61,3 +61,11 @@ servent d'identité.
 - Statistiques : l'argent des abonnements (paiements) n'apparaît pas encore dans le tableau de bord ni
   les rapports ; les repas d'abonnés y comptent au prix du menu.
 - Expiration du crédit (ex. repas à utiliser en 2 mois), retrait sur place, envoi automatique des SMS (passerelle LAfricaMobile envisagée).
+
+## Option « avec jus » et nouveaux prix (29 nov. 2026)
+
+- Ndelli's : 3 000 F le repas. Semaine (5 repas) 15 000 F, Mois (22 repas) 66 000 F. Livraison **non incluse** (payée au livreur, frais de la zone) ; la page Abonnement ne mentionne plus la livraison.
+- Option « avec jus » : + 500 F par repas (Semaine 17 500 F, Mois 77 000 F). L'abonné choisit un jus 250 ml en commandant son repas : un jus offert par repas couvert (le moins cher du panier, livré le jour du repas).
+- Back-office › Abonnements › Formules : champ « supplément par repas » (vide = pas d'option jus).
+- Conditions figées à l'inscription : `subscriptions.juice_included` et `delivery_included` ; changer une formule ne touche pas les abonnés en cours.
+- Migration `20261129120000_abonnement_option_jus.sql` ; tests O1 à O7.
