@@ -188,9 +188,9 @@ export function Dashboard() {
         title="Tableau de bord"
         description={
           day === today ? (
-            <>Précommandes du jour, {formatDay(day).toLowerCase()}</>
+            <>Commandes du jour, {formatDay(day).toLowerCase()}</>
           ) : (
-            <>Précommandes du {formatDay(day).toLowerCase()}</>
+            <>Commandes du {formatDay(day).toLowerCase()}</>
           )
         }
         actions={
@@ -233,13 +233,13 @@ export function Dashboard() {
                 <DropdownMenuItem
                   disabled={printRows.length === 0}
                   onSelect={() =>
-                    printProduction(`Précommandes — ${formatDay(day)}`, printRows, {
+                    printProduction(`Commandes — ${formatDay(day)}`, printRows, {
                       day,
                       orders: ordersOfDay.length,
                     })
                   }
                 >
-                  <ClipboardList /> Liste des précommandes
+                  <ClipboardList /> Liste pour la cuisine
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -267,7 +267,7 @@ export function Dashboard() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Kpi
           icon={ShoppingBag}
-          label="Précommandes"
+          label="Commandes"
           value={ordersOfDay.length}
           hint={
             toConfirmOfDay > 0 ? (
@@ -332,12 +332,12 @@ export function Dashboard() {
         <Panel
           className="lg:col-span-2"
           title="Plats du jour"
-          subtitle="Quantité prévue par la cuisine et part déjà précommandée"
+          subtitle="Quantité prévue par la cuisine et part déjà commandée"
           footer={<PanelLink to="/admin/weeks">Ajouter des portions dans les menus</PanelLink>}
         >
           {dishes.length === 0 ? (
             <EmptyState title="Aucun plat au menu ce jour-là">
-              Composez le menu de ce jour dans la page Menus pour suivre ses précommandes.
+              Composez le menu de ce jour dans la page Menus pour suivre ses commandes.
             </EmptyState>
           ) : (
             <ul className="divide-y divide-border">
@@ -357,7 +357,7 @@ export function Dashboard() {
           )}
           {juices.length > 0 && (
             <div className="border-t border-border bg-muted/40 px-5 py-3 text-sm">
-              <span className="font-medium">Jus précommandés : </span>
+              <span className="font-medium">Jus commandés : </span>
               <span className="text-muted-foreground">
                 {juices.map(([name, quantity]) => `${name} (${quantity})`).join(", ")}
               </span>
@@ -418,8 +418,8 @@ export function Dashboard() {
 
         <Panel
           className="lg:col-span-2"
-          title="Précommandes sur 7 jours"
-          subtitle={`${chartTotal} précommande${chartTotal > 1 ? "s" : ""}, par jour de livraison. Cliquez sur une barre pour voir ce jour.`}
+          title="Commandes sur 7 jours"
+          subtitle={`${chartTotal} commande${chartTotal > 1 ? "s" : ""}, par jour de livraison. Cliquez sur une barre pour voir ce jour.`}
         >
           <div className="h-56 px-1 pb-4 pt-2 sm:h-64 sm:px-2" aria-hidden>
             <ResponsiveContainer width="100%" height="100%">
@@ -450,7 +450,7 @@ export function Dashboard() {
                           <span className="font-semibold tabular-nums text-foreground">
                             {point.orders}
                           </span>{" "}
-                          précommande{point.orders > 1 ? "s" : ""}
+                          commande{point.orders > 1 ? "s" : ""}
                         </p>
                       </div>
                     );
@@ -477,7 +477,7 @@ export function Dashboard() {
             </ResponsiveContainer>
           </div>
           <table className="sr-only">
-            <caption>Précommandes par jour de livraison</caption>
+            <caption>Commandes par jour de livraison</caption>
             <tbody>
               {chart.map((point) => (
                 <tr key={point.date}>
@@ -603,7 +603,7 @@ function DishRow({
           <span
             className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
             role="meter"
-            aria-label={`${dish.name} : part précommandée`}
+            aria-label={`${dish.name} : part commandée`}
             aria-valuemin={0}
             aria-valuemax={dish.stock_initial}
             aria-valuenow={dish.stock_reserved}

@@ -171,21 +171,21 @@ export function printProduction(
   openPrintWindow(
     title,
     `<div class="doc">
-      ${docHead("Précommandes", formatDay(meta.day))}
+      ${docHead("Commandes", formatDay(meta.day))}
       <div class="summary">
-        <div><span class="muted">Précommandes</span><b class="num">${meta.orders}</b></div>
+        <div><span class="muted">Commandes</span><b class="num">${meta.orders}</b></div>
         <div><span class="muted">Portions réservées</span><b class="num">${reserved}${planned ? ` / ${planned}` : ""}</b></div>
         <div><span class="muted">Jus réservés</span><b class="num">${jus.reduce((s, r) => s + r.quantity, 0)}</b></div>
       </div>
       <h2>Plats</h2>
       ${
         plats.length
-          ? `<table><thead><tr><th>Plat</th><th class="right">Prévu</th><th class="right">Précommandé</th><th class="right">Restant</th><th class="right">À ajouter</th></tr></thead><tbody>${platRows}</tbody></table>`
+          ? `<table><thead><tr><th>Plat</th><th class="right">Prévu</th><th class="right">Commandé</th><th class="right">Restant</th><th class="right">À ajouter</th></tr></thead><tbody>${platRows}</tbody></table>`
           : `<p class="muted">Aucun plat au menu ce jour-là.</p>`
       }
       ${
         jus.length
-          ? `<h2>Jus</h2><table><thead><tr><th>Jus</th><th class="right">Précommandé</th></tr></thead><tbody>${jusRows}</tbody></table>`
+          ? `<h2>Jus</h2><table><thead><tr><th>Jus</th><th class="right">Commandé</th></tr></thead><tbody>${jusRows}</tbody></table>`
           : ""
       }
       <p class="doc-foot">La colonne « À ajouter » sert à noter en cuisine les portions à préparer en plus.</p>
