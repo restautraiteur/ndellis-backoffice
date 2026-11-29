@@ -78,6 +78,8 @@ export function OrdersPage() {
     if (q) setSearch(q);
   }, [q]);
   const [status, setStatus] = useState("all");
+  // Jour de livraison : toutes dates, aujourd'hui, à venir (précommandes des prochains jours) ou passées.
+  const [when, setWhen] = useState<When>("all");
   const [day, setDay] = useState("");
   // Entreprises partenaires : « all », « particuliers » ou l'identifiant d'une entreprise.
   const [partnerFilter, setPartnerFilter] = useState("all");
@@ -100,6 +102,7 @@ export function OrdersPage() {
   );
   const partnerNames = useMemo(() => new Map(partners.map((p) => [p.id, p.name])), [partners]);
 
+  const today = todayISO();
   const itemsByOrder = useMemo(() => {
     const map = new Map<string, OrderItem[]>();
     for (const item of items) map.set(item.order_id, [...(map.get(item.order_id) ?? []), item]);
@@ -108,7 +111,7 @@ export function OrdersPage() {
 
   // Commandes filtrées (jour, période, entreprise, type, paiement, plat, recherche), avant le filtre
   // de statut (pour compter par statut).
-  const base = useMemo(() => {
+  const baseAllDates = useMemo(() => {
     const term = search
       .trim()
       .toLowerCase()
@@ -174,6 +177,14 @@ export function OrdersPage() {
     dishFilter,
     partnerNames,
   ]);
+
+  const base = useMemo(
+    () =>
+      when === "all"
+        ? baseAllDates
+        : baseAllDates.filter((o) => matchesWhen(itemsByOrder.get(o.id) ?? [], when, today)),
+    [baseAllDates, when, itemsByOrder, today],
+  );
 
   /** Étiquettes à découper : commandes d'entreprises du jour choisi, regroupées par entreprise. */
   function printLabels() {
@@ -267,12 +278,14 @@ export function OrdersPage() {
   const filtersActive =
     search.trim() !== "" ||
     day !== "" ||
+    when !== "all" ||
     status !== "all" ||
     partnerFilter !== "all" ||
     advancedCount > 0;
   const resetFilters = () => {
     setSearch("");
     setDay("");
+    setWhen("all");
     setStatus("all");
     setPartnerFilter("all");
     setTypeFilter("all");
@@ -487,6 +500,27 @@ export function OrdersPage() {
             </div>
           </div>
         )}
+
+        <div
+          role="group"
+          aria-label="Filtrer par jour de livraison"
+          className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-hide sm:mx-0 sm:flex-wrap sm:px-0"
+        >
+          {WHEN_OPTIONS.map((option) => (
+            <StatusChip
+              key={option.value}
+              active={when === option.value}
+              onClick={() => setWhen(option.value)}
+              count={
+                baseAllDates.filter((o) =>
+                  matchesWhen(itemsByOrder.get(o.id) ?? [], option.value, today),
+                ).length
+              }
+            >
+              {option.label}
+            </StatusChip>
+          ))}
+        </div>
 
         <div
           role="group"
@@ -784,6 +818,26 @@ function StatusChip({
       </span>
     </button>
   );
+}
+
+type When = "all" | "today" | "upcoming" | "past";
+
+const WHEN_OPTIONS: { value: When; label: string }[] = [
+  { value: "all", label: "Toutes dates" },
+  { value: "today", label: "Aujourd'hui" },
+  { value: "upcoming", label: "À venir (précommandes)" },
+  { value: "past", label: "Passées" },
+];
+
+/**
+ * Jour de livraison d'une commande par rapport à aujourd'hui. Une commande sur plusieurs jours
+ * est « à venir » tant qu'il lui reste un jour à livrer, et « passée » quand tous sont passés.
+ */
+function matchesWhen(lines: OrderItem[], when: When, today: string) {
+  if (when === "all") return true;
+  if (when === "today") return lines.some((i) => i.day_date === today);
+  if (when === "upcoming") return lines.some((i) => i.day_date > today);
+  return lines.length > 0 && lines.every((i) => i.day_date < today);
 }
 
 /** Payée (en ligne, à la livraison ou acompte), hors annulations. */
