@@ -306,8 +306,10 @@ function ticketHtml(order: Order, date: string, lines: OrderItem[], deliveries =
 /** Tickets A4 : 8 par page (2 × 4), séparés par des pointillés de découpe. */
 const A4_TICKET_CSS = `
   @page { size: A4; margin: 6mm; }
-  .sheet { display: grid; grid-template-columns: repeat(2, 99mm); grid-auto-rows: 71mm;
-    justify-content: center; padding: 16px 0; }
+  /* Colonnes souples : si le navigateur garde des marges plus larges (Safari, en-têtes et pieds de page),
+     les tickets rétrécissent au lieu de dépasser et d'être coupés à gauche. */
+  .sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 99mm)); grid-auto-rows: 71mm;
+    justify-content: safe center; padding: 16px 0; }
   @media print { .sheet { padding: 0; } }
   .ticket { position: relative; padding: 5mm 6mm; border: 1px dashed #9aa3af; margin: -0.5px;
     overflow: hidden; display: flex; flex-direction: column; break-inside: avoid; background: #fff; }
