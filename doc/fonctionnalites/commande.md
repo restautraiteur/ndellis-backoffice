@@ -47,3 +47,13 @@ Le client vérifie son panier, donne ses coordonnées de livraison et paie.
 - Les frais de livraison restent payés au livreur.
 - Base : `place_order` refuse `payment_method = 'livraison'` (migration `20261129100000_paiement_en_ligne_et_jus_date.sql`).
 - Back-office › Commandes : filtre « Précommandes » et filtre « À venir (précommandes) ».
+
+## Heure limite (16 h)
+
+- Tous les jours, les commandes **du jour** (plats et jus) ferment à **16 h**, heure de Dakar. Réglable jour par
+  jour dans « Semaines et menus » (heure limite).
+- Les **précommandes** des jours suivants restent ouvertes. Pour un plat, l'heure limite s'applique le jour du
+  plat ; des jus seuls commandés après 16 h partent au plus tôt le lendemain.
+- Contrôle dans `place_order` (migration `20261130160000_fermeture_16h.sql`) ; affichage : `closedTodayAt`.
+- À 16 h, la journée disparaît du menu et la suivante s'affiche (précommande, acompte 1 500 F par plat, jusqu'à
+  minuit). Sans menu suivant, la journée reste visible avec « Commandes fermées ».

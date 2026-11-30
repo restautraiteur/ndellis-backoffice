@@ -646,6 +646,32 @@ do $$ declare v_msg text; begin
   perform qa.t('Commande', 'P2 Plat du menu en vente à 0 F refusé', v_msg is not null, coalesce(v_msg, 'ACCEPTÉ'));
 end $$;
 
+-- Heure limite (16 h par défaut) : plats et jus du jour fermés, précommandes ouvertes
+do $$ declare r jsonb; v_today date := (now() at time zone 'UTC')::date; v_next date; t text; begin
+  select column_default into t from information_schema.columns
+  where table_schema = 'public' and table_name = 'days' and column_name = 'close_time';
+  perform qa.t('Heure limite', 'H1 Nouvelle journée : fermeture à 16 h par défaut', t like '%16:00%', t);
+  update product_variants set stock = 50 where id = qa.id('jus250');
+  update days set is_open = true where date = v_today;
+  update days set close_time = '00:00:00' where date = v_today;
+  perform qa.err('Heure limite', 'H2 Heure passée : plat du jour refusé',
+    $q$select place_order(qa.cust(), jsonb_build_array(qa.dp('thieb_today')))$q$, 'heure limite');
+  perform qa.err('Heure limite', 'H3 Heure passée : jus pour aujourd''hui refusé',
+    format($q$select place_order(qa.cust('77 111 22 33', jsonb_build_object('juice_date', %L)), jsonb_build_array(qa.jv('jus250')))$q$, v_today), 'fermées depuis 00h00');
+  select min(d.date) into v_next from days d join weeks w on w.id = d.week_id
+  where w.status = 'published' and d.is_open and d.date > v_today;
+  r := place_order(qa.cust(), jsonb_build_array(qa.jv('jus250', 2)));
+  perform qa.t('Heure limite', 'H4 Heure passée, jus sans date : prochain jour ouvert, payés en entier',
+    (select day_date from order_items where order_id = (r->>'order_id')::uuid limit 1) = v_next
+    and r->>'order_type' = 'precommande' and (r->>'deposit_required')::int = (r->>'total')::int, r::text);
+  r := place_order(qa.cust(), jsonb_build_array(qa.dp('thieb_w1')));
+  perform qa.t('Heure limite', 'H5 Heure passée : précommande toujours possible, acompte 1 500 F',
+    r->>'order_type' = 'precommande' and (r->>'deposit_required')::int = 1500, r::text);
+  update days set close_time = '23:59:59' where date = v_today;
+  r := place_order(qa.cust('77 111 22 33', jsonb_build_object('juice_date', v_today)), jsonb_build_array(qa.jv('jus250')));
+  perform qa.t('Heure limite', 'H6 Avant l''heure : jus du jour acceptés', r->>'order_type' = 'immediate', r::text);
+end $$;
+
 -- Livraison en entreprise : logo choisi au lieu de l'adresse
 do $$ declare r jsonb; o record; c1 uuid; coff uuid; v_zone uuid; n int; begin
   insert into delivery_companies(name, address, fee) values ('Société Test', 'Route de Test, Almadies', 500) returning id into c1;
