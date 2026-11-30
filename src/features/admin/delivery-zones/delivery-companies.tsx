@@ -32,6 +32,9 @@ type Draft = {
   active: boolean;
 };
 
+/** Entreprise ajoutée d'avance, adresse pas encore renseignée : elle ne peut pas être enregistrée telle quelle. */
+const isPlaceholder = (address: string) => /^à compléter/i.test(address.trim());
+
 const EMPTY: Draft = { name: "", logo_url: "", address: "", fee: "", active: true };
 
 /** Entreprises livrées : au panier, le client choisit le logo de sa société au lieu de taper son adresse. */
@@ -45,7 +48,7 @@ export function DeliveryCompanies() {
     ? null
     : draft.name.trim().length < 2
       ? "Indiquez le nom de l'entreprise."
-      : draft.address.trim().length < 4
+      : draft.address.trim().length < 4 || isPlaceholder(draft.address)
         ? "Indiquez l'adresse complète : c'est là que le livreur ira."
         : draft.fee.trim() === "" || !Number.isInteger(fee) || fee < 0 || fee > 100000
           ? "Indiquez les frais de livraison (0 si la livraison est offerte)."
@@ -135,7 +138,11 @@ export function DeliveryCompanies() {
                   )}
                 </span>
                 <span className="shrink-0 text-sm font-semibold">
-                  {c.fee === 0 ? "Offerte" : formatPrice(c.fee)}
+                  {isPlaceholder(c.address)
+                    ? "À compléter"
+                    : c.fee === 0
+                      ? "Offerte"
+                      : formatPrice(c.fee)}
                 </span>
                 <Button
                   size="icon"
@@ -147,7 +154,7 @@ export function DeliveryCompanies() {
                       name: c.name,
                       logo_url: c.logo_url ?? "",
                       address: c.address,
-                      fee: String(c.fee),
+                      fee: isPlaceholder(c.address) ? "" : String(c.fee),
                       active: c.active,
                     })
                   }
