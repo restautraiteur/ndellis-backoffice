@@ -279,6 +279,30 @@ export function deliveryFeeForDay(order: Order, orderLines: OrderItem[]) {
   return order.status === "annulee" ? 0 : Math.round((order.delivery_fee ?? 0) / days);
 }
 
+/** Livraisons d'une même entreprise à la suite (une seule tournée), puis les autres. */
+export function byCompany(a: Order, b: Order) {
+  const [x, y] = [a.delivery_company ?? "", b.delivery_company ?? ""];
+  if (x === y) return 0;
+  return x === "" ? 1 : y === "" ? -1 : x.localeCompare(y, "fr");
+}
+
+/** Par entreprise livrée : nombre de commandes et montant à encaisser (plats + livraison). */
+export function companyTotals(rows: { order: Order; amount: number }[]) {
+  const map = new Map<string, { name: string; count: number; amount: number }>();
+  for (const { order, amount } of rows) {
+    if (!order.delivery_company) continue;
+    const entry = map.get(order.delivery_company) ?? {
+      name: order.delivery_company,
+      count: 0,
+      amount: 0,
+    };
+    entry.count += 1;
+    entry.amount += amount;
+    map.set(order.delivery_company, entry);
+  }
+  return [...map.values()];
+}
+
 /** Récap du livreur pour un jour : à encaisser par livraison, avec le total, et une case à cocher. */
 export function printCourierRecap(orders: Order[], items: OrderItem[], day: string) {
   const rows = orders
@@ -294,14 +318,16 @@ export function printCourierRecap(orders: Order[], items: OrderItem[], day: stri
         fee: deliveryFeeForDay(order, lines),
       };
     })
-    .filter((r): r is NonNullable<typeof r> => r !== null);
+    .filter((r): r is NonNullable<typeof r> => r !== null)
+    .sort((a, b) => byCompany(a.order, b.order));
+  const companies = companyTotals(rows.map((r) => ({ order: r.order, amount: r.collect + r.fee })));
   const totalCollect = rows.reduce((t, r) => t + r.collect, 0);
   const totalFees = rows.reduce((t, r) => t + r.fee, 0);
   const body = rows
     .map(
       ({ order, dayLines, collect, fee }) => `<tr>
         <td><span class="strong">${esc(order.first_name)} ${esc(order.last_name)}</span><br />${esc(order.phone)}<br /><span class="muted">${esc(order.reference)}</span></td>
-        <td>${esc(order.address)}${order.delivery_zone ? `<br /><span class="muted">Zone : ${esc(order.delivery_zone)}</span>` : ""}</td>
+        <td>${esc(order.address)}${order.address_extra ? `, ${esc(order.address_extra)}` : ""}${order.delivery_zone && !order.delivery_company ? `<br /><span class="muted">Zone : ${esc(order.delivery_zone)}</span>` : ""}</td>
         <td>${dayLines.map((l) => `${l.quantity} × ${esc(l.product_name)}`).join("<br />")}</td>
         <td class="right num strong">${collect > 0 ? esc(formatPrice(collect)) : "Payé"}</td>
         <td class="right num">${fee > 0 ? esc(formatPrice(fee)) : "—"}</td>
@@ -320,6 +346,16 @@ export function printCourierRecap(orders: Order[], items: OrderItem[], day: stri
         <div><span class="muted">Frais de livraison</span><b class="num">${esc(formatPrice(totalFees))}</b></div>
         <div><span class="muted">Total à rapporter</span><b class="num">${esc(formatPrice(totalCollect + totalFees))}</b></div>
       </div>
+      ${
+        companies.length
+          ? `<p>${companies
+              .map(
+                (c) =>
+                  `<span class="strong">${esc(c.name)}</span> : ${c.count} commande${c.count > 1 ? "s" : ""}, ${esc(formatPrice(c.amount))} à encaisser`,
+              )
+              .join("<br />")}</p>`
+          : ""
+      }
       <table><thead><tr><th>Client</th><th>Adresse</th><th>Articles</th><th class="right">À encaisser</th><th class="right">Livraison</th><th class="right">Total</th><th>Encaissé</th></tr></thead>
       <tbody>${body}</tbody></table>
       <p class="doc-foot">« Payé » : rien à encaisser pour les plats (payés en ligne ou abonnement). Les frais de livraison se règlent toujours au livreur.</p>
@@ -364,7 +400,7 @@ function deliveryLine(order: Order, deliveries: number) {
       : deliveries > 1
         ? `livraison ${formatPrice(order.delivery_fee)} au total pour ${deliveries} livraisons`
         : `livraison ${formatPrice(order.delivery_fee)} à encaisser`;
-  return `<div class="note">Zone : ${esc(order.delivery_zone)} · ${esc(fee)}</div>`;
+  return `<div class="note">${order.delivery_company ? "Entreprise" : "Zone"} : ${esc(order.delivery_zone)} · ${esc(fee)}</div>`;
 }
 
 function ticketHtml(order: Order, date: string, lines: OrderItem[], deliveries = 1, collect = 0) {

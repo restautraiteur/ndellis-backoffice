@@ -23,3 +23,26 @@ export const deliveryZonesAdminQuery = () =>
           .order("name"),
       ),
   });
+
+/** Entreprise livrée : le client choisit son logo au panier au lieu de taper son adresse. */
+export type DeliveryCompany = {
+  id: string;
+  name: string;
+  logo_url: string | null;
+  address: string;
+  fee: number;
+  active: boolean;
+};
+
+export const deliveryCompaniesAdminQuery = () =>
+  queryOptions({
+    queryKey: ["delivery_companies", "admin"],
+    queryFn: () =>
+      run<DeliveryCompany[]>(
+        db
+          .from("delivery_companies")
+          .select("id, name, logo_url, address, fee, active")
+          .order("sort_order")
+          .order("name"),
+      ),
+  });

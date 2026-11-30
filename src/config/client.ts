@@ -9,4 +9,6 @@ export const CLIENT = {
   partners: false,
   /** Zones de livraison (page « Livraison ») : frais affichés au client, payés au livreur. */
   deliveryZones: true,
+  /** Livraison en entreprise (page « Livraison ») : le client choisit un logo au lieu de son adresse. */
+  deliveryCompanies: true,
 } as const;

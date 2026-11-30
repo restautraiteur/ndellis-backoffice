@@ -24,6 +24,8 @@ export type Order = {
   /** Zone de livraison choisie et frais (payés au livreur à la réception, hors paiement en ligne). */
   delivery_zone: string | null;
   delivery_fee: number;
+  /** Livraison en entreprise : société choisie au panier (l'adresse est celle de la société). */
+  delivery_company?: string | null;
   /** Commande d'un employé d'entreprise partenaire (facturée à l'entreprise). */
   partner_id: string | null;
   created_at: string;

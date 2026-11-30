@@ -784,7 +784,7 @@ export function PartnerLogo({
 }
 
 /** Logo de l'entreprise : envoyé dans le stockage des photos, aperçu et retrait. */
-function LogoField({ value, onChange }: { value: string; onChange: (url: string) => void }) {
+export function LogoField({ value, onChange }: { value: string; onChange: (url: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   return (

@@ -15,6 +15,8 @@ import {
 } from "@ui/components/ui/dialog";
 import { ConfirmDialog, EmptyState, PageHeader } from "@/features/admin/components/admin-ui";
 import { deliveryZonesAdminQuery, type DeliveryZone } from "@/features/admin/delivery-zones/api";
+import { DeliveryCompanies } from "@/features/admin/delivery-zones/delivery-companies";
+import { CLIENT } from "@/config/client";
 import { db } from "@core/lib/db";
 import { formatPrice } from "@core/lib/format";
 import { cn } from "@core/lib/utils";
@@ -118,6 +120,8 @@ export function DeliveryZonesPage() {
           </ul>
         )}
       </section>
+
+      {CLIENT.deliveryCompanies && <DeliveryCompanies />}
 
       <Dialog open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
         <DialogContent className="max-w-md">

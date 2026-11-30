@@ -646,6 +646,39 @@ do $$ declare v_msg text; begin
   perform qa.t('Commande', 'P2 Plat du menu en vente à 0 F refusé', v_msg is not null, coalesce(v_msg, 'ACCEPTÉ'));
 end $$;
 
+-- Livraison en entreprise : logo choisi au lieu de l'adresse
+do $$ declare r jsonb; o record; c1 uuid; coff uuid; v_zone uuid; n int; begin
+  insert into delivery_companies(name, address, fee) values ('Société Test', 'Route de Test, Almadies', 500) returning id into c1;
+  insert into delivery_companies(name, address, fee, active) values ('Société Masquée', 'Rue Masquée', 0, false) returning id into coff;
+  select id into v_zone from delivery_zones where active and fee > 0 and fee <> 500 order by fee desc limit 1;
+  r := place_order(qa.cust(p_extra => jsonb_build_object('delivery_company_id', c1, 'address', '')), jsonb_build_array(qa.dp('thieb_w1')));
+  select * into o from orders where id = (r->>'order_id')::uuid;
+  perform qa.t('Entreprise', 'E1 Aucune adresse à taper : celle de l''entreprise est enregistrée',
+    o.address = 'Société Test — Route de Test, Almadies' and o.delivery_company = 'Société Test' and o.delivery_company_id = c1, o.address);
+  perform qa.t('Entreprise', 'E2 Frais de l''entreprise (500 F) enregistrés, acompte inchangé (1 500 F)',
+    o.delivery_fee = 500 and o.delivery_zone = 'Société Test' and (r->>'deposit_required')::int = 1500, r::text);
+  r := place_order(qa.cust(p_extra => jsonb_build_object('delivery_company_id', c1, 'delivery_zone_id', v_zone, 'address', 'Ailleurs')),
+    jsonb_build_array(qa.dp('thieb_w1'), qa.dp('yassa_w2')));
+  select * into o from orders where id = (r->>'order_id')::uuid;
+  perform qa.t('Entreprise', 'E3 Adresse et zone envoyées par le client ignorées ; 2 jours = 2 livraisons (1 000 F)',
+    o.delivery_fee = 1000 and o.delivery_zone_id is null and o.address like 'Société Test — %', format('%s %s', o.delivery_fee, o.address));
+  perform qa.err('Entreprise', 'E4 Entreprise masquée refusée',
+    format($q$select place_order(qa.cust(p_extra => jsonb_build_object('delivery_company_id', %L)), jsonb_build_array(qa.dp('thieb_w1')))$q$, coff), 'ne livrons plus');
+  perform qa.err('Entreprise', 'E5 Identifiant d''entreprise invalide refusé',
+    $q$select place_order(qa.cust(p_extra => '{"delivery_company_id":"xyz"}'), jsonb_build_array(qa.dp('thieb_w1')))$q$, 'Entreprise inconnue');
+  perform qa.err('Entreprise', 'E6 Sans entreprise, l''adresse reste obligatoire',
+    $q$select place_order(qa.cust(p_extra => '{"address":""}'), jsonb_build_array(qa.dp('thieb_w1')))$q$, 'incompl');
+  set local role anon;
+  select count(*) into n from delivery_companies;
+  reset role;
+  perform qa.t('Entreprise', 'E7 Visiteur : ne voit que les entreprises actives', n = 1, n::text);
+  perform qa.t('Entreprise', 'E8 Visiteur : ne peut rien modifier', not has_table_privilege('anon', 'public.delivery_companies', 'insert,update,delete'), '');
+  delete from delivery_companies where id = c1;
+  select * into o from orders where id = (r->>'order_id')::uuid;
+  perform qa.t('Entreprise', 'E9 Entreprise supprimée : la commande garde son nom et son adresse',
+    o.delivery_company = 'Société Test' and o.delivery_company_id is null and o.address like 'Société Test — %', o.address);
+end $$;
+
 -- Bictorys : versement d'abonnement payé en ligne
 do $$ declare r jsonb; v_sub uuid; v_pay uuid; st text; ps text; v_msg text; begin
   r := create_subscription(qa.id('plan5'), qa.d('thieb_w4'), '{"name":"Awa Bictorys","phone":"771112299","payment":"en_ligne"}');

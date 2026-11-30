@@ -43,6 +43,8 @@ import {
 } from "@core/lib/format";
 import {
   collectByDay,
+  byCompany,
+  companyTotals,
   deliveryFeeForDay,
   printCourierRecap,
   printOrders,
@@ -883,6 +885,11 @@ function OrderBadges({ order, lines, today }: { order: Order; lines: OrderItem[]
   return (
     <span className="mt-1 flex flex-wrap gap-1.5">
       {!order.partner_id && <TonePill tone={tone}>{label}</TonePill>}
+      {order.delivery_company && (
+        <TonePill tone="bg-sky-100 text-sky-900 ring-sky-300">
+          Entreprise : {order.delivery_company}
+        </TonePill>
+      )}
       {collect > 0 && (
         <TonePill tone="bg-amber-100 text-amber-900 ring-amber-300">
           À encaisser : {formatPrice(collect)}
@@ -911,8 +918,10 @@ function CourierRecap({
       if (!lines.some((l) => l.day_date === day)) return null;
       return { o, collect: collectByDay(o, lines).get(day) ?? 0, fee: deliveryFeeForDay(o, lines) };
     })
-    .filter((r): r is NonNullable<typeof r> => r !== null);
+    .filter((r): r is NonNullable<typeof r> => r !== null)
+    .sort((a, b) => byCompany(a.o, b.o));
   if (rows.length === 0) return null;
+  const companies = companyTotals(rows.map((r) => ({ order: r.o, amount: r.collect + r.fee })));
   const totalCollect = rows.reduce((t, r) => t + r.collect, 0);
   const totalFees = rows.reduce((t, r) => t + r.fee, 0);
   return (
@@ -935,6 +944,16 @@ function CourierRecap({
           <Printer className="size-4" /> Imprimer le récap
         </Button>
       </div>
+      {companies.length > 0 && (
+        <p className="mt-2 flex flex-wrap gap-1.5">
+          {companies.map((c) => (
+            <TonePill key={c.name} tone="bg-sky-100 text-sky-900 ring-sky-300">
+              {c.name} : {c.count} commande{c.count > 1 ? "s" : ""}
+              {c.amount > 0 ? ` · ${formatPrice(c.amount)} à encaisser` : " · rien à encaisser"}
+            </TonePill>
+          ))}
+        </p>
+      )}
       <ul className="mt-3 divide-y divide-amber-200 rounded-lg border border-amber-200 bg-card text-sm">
         {rows.map(({ o, collect, fee }) => (
           <li key={o.id} className="flex items-center justify-between gap-3 px-3 py-2">
@@ -1037,10 +1056,12 @@ function OrderDetails({
           )}
         </Detail>
         {order.delivery_zone && (
-          <Detail label="Zone de livraison">
+          <Detail label={order.delivery_company ? "Entreprise" : "Zone de livraison"}>
             {order.delivery_zone} ·{" "}
             {order.delivery_fee === 0
-              ? "livraison offerte (abonnement)"
+              ? order.delivery_company
+                ? "livraison offerte"
+                : "livraison offerte (abonnement)"
               : `${formatPrice(order.delivery_fee)} à payer au livreur`}
             <span className="block text-xs text-muted-foreground">
               En plus des plats, réglé directement au livreur (hors paiement en ligne).
