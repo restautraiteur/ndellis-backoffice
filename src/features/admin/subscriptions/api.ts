@@ -1,3 +1,4 @@
+import { intlPhone } from "@core/lib/phone";
 import { queryOptions } from "@tanstack/react-query";
 import { db, run, runAll } from "@core/lib/db";
 
@@ -131,15 +132,13 @@ export function formatPhone(digits: string) {
 /** Lien SMS avec un message prêt à envoyer : ouvre l'application Messages du téléphone
  * (numéros sénégalais à 9 chiffres complétés). */
 export function smsLink(phone: string, text: string) {
-  const digits = phone.replace(/\D/g, "");
-  const intl = digits.length === 9 ? `221${digits}` : digits;
+  const intl = intlPhone(phone) ?? phone.replace(/\D/g, "");
   return `sms:+${intl}?body=${encodeURIComponent(text)}`;
 }
 
 /** Lien WhatsApp avec le même message prêt à envoyer. */
 export function whatsappLink(phone: string, text: string) {
-  const digits = phone.replace(/\D/g, "");
-  const intl = digits.length === 9 ? `221${digits}` : digits;
+  const intl = intlPhone(phone) ?? phone.replace(/\D/g, "");
   return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
 }
 

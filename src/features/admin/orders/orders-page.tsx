@@ -41,6 +41,7 @@ import {
   PAYMENT_STATUSES,
   PAYMENT_STATUS_LABELS,
 } from "@core/lib/format";
+import { ContactButtons } from "@/features/admin/orders/contact-buttons";
 import {
   collectByDay,
   byCompany,
@@ -682,10 +683,15 @@ export function OrdersPage() {
                           </p>
                           <a
                             href={`tel:${order.phone}`}
-                            className="text-xs text-muted-foreground hover:text-primary hover:underline"
+                            className="font-semibold tabular-nums hover:text-primary hover:underline"
                           >
                             {order.phone}
                           </a>
+                          <ContactButtons
+                            order={order}
+                            lines={itemsByOrder.get(order.id) ?? []}
+                            className="mt-1.5"
+                          />
                         </td>
                         <td className="p-3 text-right font-semibold tabular-nums">
                           {formatPrice(order.total)}
@@ -767,6 +773,11 @@ export function OrdersPage() {
                       />
                     </span>
                   </button>
+                  <ContactButtons
+                    order={order}
+                    lines={itemsByOrder.get(order.id) ?? []}
+                    className="px-4 pb-3"
+                  />
                   <div className="flex flex-wrap gap-2 px-4 pb-4">
                     <ToneSelect
                       label={`Statut de la commande ${order.reference}`}
@@ -1034,6 +1045,7 @@ function CourierRecap({
                 {o.reference}
                 {o.delivery_zone ? ` · ${o.delivery_zone}` : ""}
               </span>
+              <ContactButtons order={o} lines={itemsByOrder.get(o.id) ?? []} className="mt-1.5" />
             </span>
             <span className="shrink-0 text-right">
               <span
