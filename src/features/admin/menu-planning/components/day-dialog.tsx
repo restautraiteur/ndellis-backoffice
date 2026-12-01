@@ -25,6 +25,7 @@ import {
   type ProductionPreset,
 } from "@/features/admin/simulation/components/production-dialog";
 import { ConfirmDialog, ProductThumb } from "@/features/admin/components/admin-ui";
+import { DISH_PRICE_MAX, DISH_PRICE_MESSAGE, DISH_PRICE_MIN } from "@core/lib/dish-price";
 import { cn } from "@core/lib/utils";
 import { CLIENT } from "@/config/client";
 
@@ -168,8 +169,13 @@ export function DayDialog({
                           <SavedNumberInput
                             label={`Prix de ${row.name}`}
                             value={row.price}
-                            min={1}
-                            minMessage="Le prix doit être supérieur à 0 FCFA."
+                            min={row.category === "plat" ? DISH_PRICE_MIN : 1}
+                            max={row.category === "plat" ? DISH_PRICE_MAX : undefined}
+                            minMessage={
+                              row.category === "plat"
+                                ? DISH_PRICE_MESSAGE
+                                : "Le prix doit être supérieur à 0 FCFA."
+                            }
                             onSave={(price) => onUpdateDayProduct(row.day_product_id, { price })}
                           />
                         </label>
@@ -279,12 +285,14 @@ function SavedNumberInput({
   label,
   value,
   min,
+  max,
   minMessage,
   onSave,
 }: {
   label: string;
   value: number;
   min: number;
+  max?: number | undefined;
   minMessage: string;
   onSave: (value: number) => void;
 }) {
@@ -299,7 +307,7 @@ function SavedNumberInput({
       setText(String(value));
       return;
     }
-    if (next < min) {
+    if (next < min || (max !== undefined && next > max)) {
       toast.error(minMessage);
       setText(String(value));
       return;
@@ -312,6 +320,7 @@ function SavedNumberInput({
       type="number"
       inputMode="numeric"
       min={min}
+      max={max}
       step={1}
       className="h-9"
       aria-label={label}

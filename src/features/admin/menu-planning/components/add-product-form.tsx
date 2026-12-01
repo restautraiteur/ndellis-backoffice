@@ -9,6 +9,12 @@ import { db } from "@core/lib/db";
 import type { Product } from "@/features/admin/products/api";
 import { formatPrice } from "@core/lib/format";
 import { uploadPhoto } from "@/features/admin/products/upload-photo";
+import {
+  DISH_PRICE_MAX,
+  DISH_PRICE_MESSAGE,
+  DISH_PRICE_MIN,
+  dishPriceOk,
+} from "@core/lib/dish-price";
 import { cn } from "@core/lib/utils";
 
 export function AddProductForm({
@@ -41,7 +47,7 @@ export function AddProductForm({
   const [creating, setCreating] = useState(false);
 
   const selected = available.find((p) => p.id === productId) ?? null;
-  const amountsValid = Number.isInteger(price) && price > 0 && Number.isInteger(stock) && stock > 0;
+  const amountsValid = dishPriceOk(price) && Number.isInteger(stock) && stock > 0;
 
   function reset() {
     setProductId("");
@@ -218,7 +224,8 @@ export function AddProductForm({
           <Input
             id="dp-price"
             type="number"
-            min={0}
+            min={DISH_PRICE_MIN}
+            max={DISH_PRICE_MAX}
             value={price}
             onChange={(e) => setPrice(Number(e.target.value))}
           />
@@ -237,7 +244,9 @@ export function AddProductForm({
 
       {!amountsValid && (
         <p className="text-xs text-destructive">
-          Indiquez un prix et un nombre de portions supérieurs à 0.
+          {dishPriceOk(price)
+            ? "Indiquez un nombre de portions supérieur à 0."
+            : DISH_PRICE_MESSAGE}
         </p>
       )}
 

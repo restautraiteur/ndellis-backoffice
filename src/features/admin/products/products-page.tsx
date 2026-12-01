@@ -31,6 +31,12 @@ import {
   ProductThumb,
   TonePill,
 } from "@/features/admin/components/admin-ui";
+import {
+  DISH_PRICE_MAX,
+  DISH_PRICE_MESSAGE,
+  DISH_PRICE_MIN,
+  dishPriceOk,
+} from "@core/lib/dish-price";
 import { cn } from "@core/lib/utils";
 import { uploadPhoto } from "@/features/admin/products/upload-photo";
 
@@ -116,7 +122,7 @@ export function ProductsPage() {
       );
       return bad.length ? "Indiquez le prix de chaque format en vente (pas 0 F)." : null;
     }
-    return value.base_price > 0 ? null : "Indiquez le prix du plat (pas 0 F).";
+    return dishPriceOk(value.base_price) ? null : DISH_PRICE_MESSAGE;
   };
 
   const save = useMutation({
@@ -351,7 +357,17 @@ export function ProductsPage() {
                   {product.category === "jus" ? (
                     <JuiceVariantsSummary variants={variantsOf(product.id)} />
                   ) : (
-                    <span className="font-semibold">{formatPrice(product.base_price)}</span>
+                    <span
+                      className={cn(
+                        "font-semibold",
+                        !dishPriceOk(product.base_price) && "text-destructive",
+                      )}
+                    >
+                      {formatPrice(product.base_price)}
+                      {!dishPriceOk(product.base_price) && (
+                        <span className="block text-xs">Prix à corriger</span>
+                      )}
+                    </span>
                   )}
                 </div>
                 <label className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -512,7 +528,8 @@ export function ProductsPage() {
                     <Input
                       id="price"
                       type="number"
-                      min={0}
+                      min={DISH_PRICE_MIN}
+                      max={DISH_PRICE_MAX}
                       value={draft.base_price}
                       onChange={(e) => setDraft({ ...draft, base_price: Number(e.target.value) })}
                     />

@@ -113,6 +113,10 @@ export const DOC_CSS = `
   .strong { font-weight: 600; }
   .write { border-bottom: 1px solid #9aa3af; min-width: 60px; display: inline-block; height: 16px; }
   .alert { color: #b45309; font-weight: 600; }
+  .summary .big { border: 2px solid #18202e; }
+  .summary .big b { font-size: 30px; font-weight: 800; line-height: 1.1; }
+  .kind { display: inline-block; font-size: 10px; font-weight: 700; padding: 0 6px; border: 1px solid #18202e; border-radius: 4px; }
+  .kind.pre { background: #18202e; color: #fff; }
   .doc-foot { margin-top: 18px; font-size: 11px; color: #5f6b7a; }
 `;
 
@@ -142,7 +146,7 @@ export type PreorderRow = {
 export function printProduction(
   title: string,
   rows: PreorderRow[],
-  meta: { day: string; orders: number },
+  meta: { day: string; orders: number; detail?: string },
 ) {
   const plats = rows.filter((r) => r.category !== "jus");
   const jus = rows.filter((r) => r.category === "jus");
@@ -173,7 +177,7 @@ export function printProduction(
     `<div class="doc">
       ${docHead("Commandes", formatDay(meta.day))}
       <div class="summary">
-        <div><span class="muted">Commandes</span><b class="num">${meta.orders}</b></div>
+        <div class="big"><span class="muted">Total commandes</span><b class="num">${meta.orders}</b>${meta.detail ? `<span>${esc(meta.detail)}</span>` : ""}</div>
         <div><span class="muted">Portions réservées</span><b class="num">${reserved}${planned ? ` / ${planned}` : ""}</b></div>
         <div><span class="muted">Jus réservés</span><b class="num">${jus.reduce((s, r) => s + r.quantity, 0)}</b></div>
       </div>
@@ -203,7 +207,7 @@ export function printOrders(orders: Order[], items: OrderItem[], title: string) 
     .map((order) => {
       const lines = items.filter((i) => i.order_id === order.id);
       return `<tr>
-        <td><span class="strong">${esc(order.reference)}</span><br /><span class="muted">${esc(
+        <td><span class="strong">${esc(order.reference)}</span><br /><span class="kind ${order.order_type === "precommande" ? "pre" : ""}">${orderKind(order)}</span><br /><span class="muted">${esc(
           new Date(order.created_at).toLocaleString("fr-FR", { timeZone: "Africa/Dakar" }),
         )}</span></td>
         <td><span class="strong">${esc(order.first_name)} ${esc(order.last_name)}</span><br />${esc(order.phone)}</td>
@@ -224,13 +228,14 @@ export function printOrders(orders: Order[], items: OrderItem[], title: string) 
     })
     .join("");
   const total = orders.filter((o) => o.status !== "annulee").reduce((s, o) => s + o.total, 0);
+  const totals = dayTotals(orders);
 
   openPrintWindow(
     title,
     `<div class="doc">
       ${docHead("Commandes", title)}
       <div class="summary">
-        <div><span class="muted">Commandes</span><b class="num">${orders.length}</b></div>
+        <div class="big"><span class="muted">Total commandes</span><b class="num">${totals.total}</b><span>${dayTotalsLabel(totals)}${totals.unpaid ? ` · ${totals.unpaid} sans paiement` : ""}</span></div>
         <div><span class="muted">Total hors annulations</span><b class="num">${esc(formatPrice(total))}</b></div>
       </div>
       <table><thead><tr><th>Référence</th><th>Client</th><th>Adresse</th><th>Articles</th><th class="right">Total</th><th>Statut</th></tr></thead>
@@ -273,6 +278,42 @@ export function collectByDay(order: Order, orderLines: OrderItem[]) {
   return out;
 }
 
+/** Paiement en ligne pas reçu (client parti avant de payer, paiement refusé) : à ne pas confondre avec « payé ». */
+export function paymentMissing(order: Order) {
+  return ["en_attente_paiement", "echec_paiement", "non_paye"].includes(order.payment_status);
+}
+
+/** Panier jamais payé et pas confirmé par le gérant : ni compté dans le total du jour, ni confié au livreur. */
+export function abandoned(order: Order) {
+  return paymentMissing(order) && order.status === "nouvelle";
+}
+
+/** « Commande » ou « Précommande », le mot à afficher partout (écran, tickets, récap). */
+export function orderKind(order: Order) {
+  return order.order_type === "precommande" ? "Précommande" : "Commande";
+}
+
+/**
+ * Total du jour J : commandes + précommandes à livrer ce jour-là. Les commandes annulées et celles dont le
+ * paiement n'est jamais arrivé (et que le gérant n'a pas confirmées) sont comptées à part.
+ */
+export function dayTotals(ordersOfDay: Order[]) {
+  const live = ordersOfDay.filter((o) => o.status !== "annulee");
+  const valid = live.filter((o) => !abandoned(o));
+  const precommandes = valid.filter((o) => o.order_type === "precommande").length;
+  return {
+    total: valid.length,
+    commandes: valid.length - precommandes,
+    precommandes,
+    unpaid: live.length - valid.length,
+  };
+}
+
+/** « 8 commandes du jour + 4 précommandes ». */
+export function dayTotalsLabel(t: { commandes: number; precommandes: number }) {
+  return `${t.commandes} commande${t.commandes > 1 ? "s" : ""} du jour + ${t.precommandes} précommande${t.precommandes > 1 ? "s" : ""}`;
+}
+
 /** Frais de livraison d'un jour (frais de la commande répartis sur ses jours de livraison). */
 export function deliveryFeeForDay(order: Order, orderLines: OrderItem[]) {
   const days = new Set(orderLines.map((l) => l.day_date)).size || 1;
@@ -306,7 +347,7 @@ export function companyTotals(rows: { order: Order; amount: number }[]) {
 /** Récap du livreur pour un jour : à encaisser par livraison, avec le total, et une case à cocher. */
 export function printCourierRecap(orders: Order[], items: OrderItem[], day: string) {
   const rows = orders
-    .filter((o) => o.status !== "annulee")
+    .filter((o) => o.status !== "annulee" && !abandoned(o))
     .map((order) => {
       const lines = items.filter((i) => i.order_id === order.id);
       const dayLines = lines.filter((l) => l.day_date === day);
@@ -323,13 +364,14 @@ export function printCourierRecap(orders: Order[], items: OrderItem[], day: stri
   const companies = companyTotals(rows.map((r) => ({ order: r.order, amount: r.collect + r.fee })));
   const totalCollect = rows.reduce((t, r) => t + r.collect, 0);
   const totalFees = rows.reduce((t, r) => t + r.fee, 0);
+  const totals = dayTotals(rows.map((r) => r.order));
   const body = rows
     .map(
       ({ order, dayLines, collect, fee }) => `<tr>
-        <td><span class="strong">${esc(order.first_name)} ${esc(order.last_name)}</span><br />${esc(order.phone)}<br /><span class="muted">${esc(order.reference)}</span></td>
+        <td><span class="strong">${esc(order.first_name)} ${esc(order.last_name)}</span><br />${esc(order.phone)}<br /><span class="muted">${esc(order.reference)}</span><br /><span class="kind ${order.order_type === "precommande" ? "pre" : ""}">${orderKind(order)}</span></td>
         <td>${esc(order.address)}${order.address_extra ? `, ${esc(order.address_extra)}` : ""}${order.delivery_zone && !order.delivery_company ? `<br /><span class="muted">Zone : ${esc(order.delivery_zone)}</span>` : ""}</td>
         <td>${dayLines.map((l) => `${l.quantity} × ${esc(l.product_name)}`).join("<br />")}</td>
-        <td class="right num strong">${collect > 0 ? esc(formatPrice(collect)) : "Payé"}</td>
+        <td class="right num strong">${collect > 0 ? esc(formatPrice(collect)) : paymentMissing(order) ? `<span class="alert">Paiement non reçu</span>` : "Payé"}</td>
         <td class="right num">${fee > 0 ? esc(formatPrice(fee)) : "—"}</td>
         <td class="right num strong">${esc(formatPrice(collect + fee))}</td>
         <td class="center"><span class="write" style="min-width:28px"></span></td>
@@ -341,7 +383,7 @@ export function printCourierRecap(orders: Order[], items: OrderItem[], day: stri
     `<div class="doc">
       ${docHead("Récap livreur", formatDay(day))}
       <div class="summary">
-        <div><span class="muted">Livraisons</span><b class="num">${rows.length}</b></div>
+        <div class="big"><span class="muted">Total à livrer</span><b class="num">${totals.total}</b><span>${dayTotalsLabel(totals)}${totals.unpaid ? ` · ${totals.unpaid} sans paiement` : ""}</span></div>
         <div><span class="muted">Plats à encaisser</span><b class="num">${esc(formatPrice(totalCollect))}</b></div>
         <div><span class="muted">Frais de livraison</span><b class="num">${esc(formatPrice(totalFees))}</b></div>
         <div><span class="muted">Total à rapporter</span><b class="num">${esc(formatPrice(totalCollect + totalFees))}</b></div>
@@ -358,7 +400,7 @@ export function printCourierRecap(orders: Order[], items: OrderItem[], day: stri
       }
       <table><thead><tr><th>Client</th><th>Adresse</th><th>Articles</th><th class="right">À encaisser</th><th class="right">Livraison</th><th class="right">Total</th><th>Encaissé</th></tr></thead>
       <tbody>${body}</tbody></table>
-      <p class="doc-foot">« Payé » : rien à encaisser pour les plats (payés en ligne ou abonnement). Les frais de livraison se règlent toujours au livreur.</p>
+      <p class="doc-foot">« Précommande » avec un montant à encaisser : l'acompte est payé, le client doit compléter. « Paiement non reçu » : vérifier avec le client avant de livrer. « Payé » : rien à encaisser pour les plats (payés en ligne ou abonnement). Les frais de livraison se règlent toujours au livreur.</p>
     </div>`,
     DOC_CSS,
   );
@@ -407,10 +449,28 @@ function ticketHtml(order: Order, date: string, lines: OrderItem[], deliveries =
   const amount = lines.reduce((s, l) => s + l.amount, 0);
   // Commande d'abonné entièrement prise en charge : rien à encaisser à la livraison.
   const paid = order.payment_status === "paye" || order.payment_status === "abonnement";
+  // Bandeau : une précommande (fond noir) dit tout de suite si le client doit compléter.
+  const pre = order.order_type === "precommande";
+  const missing = paymentMissing(order);
+  const kindNote = missing
+    ? "paiement non reçu"
+    : collect > 0
+      ? pre
+        ? "client doit compléter"
+        : "à encaisser"
+      : order.payment_status === "abonnement"
+        ? "abonnement"
+        : "tout est payé";
+  // Détail total / acompte : seulement si la commande est livrée en une fois (sinon les montants sont par jour).
+  const detail =
+    pre && collect > 0 && deliveries === 1
+      ? `<div class="detail num">Total ${esc(formatPrice(order.total))} − acompte payé ${esc(formatPrice(order.deposit_required))}</div>`
+      : "";
   const shown = lines.slice(0, MAX_TICKET_LINES);
   const hidden = lines.length - shown.length;
   return `<article class="ticket">
     <header><img src="${logoUrl()}" alt="" /><span class="brand">${esc(CLIENT.name)}</span><span class="ref">${esc(order.reference)}</span></header>
+    <div class="band ${pre ? "pre" : ""}"><b>${orderKind(order)}</b><span>${kindNote}</span></div>
     <div class="client">${esc(order.first_name)} ${esc(order.last_name)}</div>
     <div class="phone num">${esc(order.phone)}</div>
     <div class="addr">${esc(order.address)}${order.address_extra ? `, ${esc(order.address_extra)}` : ""}</div>
@@ -421,9 +481,10 @@ function ticketHtml(order: Order, date: string, lines: OrderItem[], deliveries =
     <ul>${shown.map((l) => `<li><b class="num">${l.quantity} ×</b> ${esc(l.product_name)}</li>`).join("")}${
       hidden > 0 ? `<li class="muted">+ ${hidden} autre(s) article(s)</li>` : ""
     }</ul>
+    ${detail}
     <footer>${
       collect > 0
-        ? `<span class="num">À encaisser : ${esc(formatPrice(collect))}</span><span class="pay">${
+        ? `<span class="num">${pre ? "Reste à payer" : "À encaisser"} : ${esc(formatPrice(collect))}</span><span class="pay">${
             order.payment_status === "a_la_livraison" ? "Non payé" : "Acompte payé"
           }</span>`
         : `<span class="num">${esc(formatPrice(amount))}</span><span class="pay ${paid ? "paid" : ""}">${
@@ -442,7 +503,7 @@ const A4_TICKET_CSS = `
   @page { size: A4; margin: 6mm; }
   /* Colonnes souples : si le navigateur garde des marges plus larges (Safari, en-têtes et pieds de page),
      les tickets rétrécissent au lieu de dépasser et d'être coupés à gauche. */
-  .sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 99mm)); grid-auto-rows: 71mm;
+  .sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 99mm)); grid-auto-rows: minmax(71mm, auto);
     justify-content: safe center; padding: 16px 0; }
   @media print { .sheet { padding: 0; } }
   .ticket { position: relative; padding: 5mm 6mm; border: 1px dashed #9aa3af; margin: -0.5px;
@@ -453,7 +514,13 @@ const A4_TICKET_CSS = `
   header img { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; }
   .brand { font-weight: 600; font-size: 10px; }
   .ref { margin-left: auto; font-size: 10px; font-weight: 600; color: #5f6b7a; }
-  .client { margin-top: 2.5mm; font-size: 17px; font-weight: 700; line-height: 1.15; }
+  .band { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 1.5mm; padding: 0.6mm 2mm;
+    border: 1.5px solid #18202e; border-radius: 4px; font-size: 10px; }
+  .band b { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; }
+  .band span { font-weight: 700; }
+  .band.pre { background: #18202e; color: #fff; }
+  .detail { font-size: 10px; padding-bottom: 1mm; }
+  .client { margin-top: 1.5mm; font-size: 17px; font-weight: 700; line-height: 1.15; }
   .phone { font-size: 15px; font-weight: 600; }
   .addr { font-size: 11px; }
   .note { margin-top: 1mm; font-size: 10px; font-style: italic; }
@@ -477,6 +544,11 @@ const THERMAL_TICKET_CSS = `
   header img { width: 22px; height: 22px; border-radius: 50%; filter: grayscale(1); }
   .brand { font-weight: 700; font-size: 12px; }
   .ref { margin-left: auto; font-size: 11px; font-weight: 700; }
+  .band { margin-top: 2mm; padding: 1.5mm 2mm; border: 2px solid #000; text-align: center; }
+  .band b { display: block; font-size: 18px; font-weight: 800; text-transform: uppercase; }
+  .band span { font-size: 13px; font-weight: 700; text-transform: uppercase; }
+  .band.pre { background: #000; color: #fff; }
+  .detail { font-size: 12px; padding-bottom: 1.5mm; }
   .client { margin-top: 3mm; font-size: 18px; font-weight: 700; line-height: 1.15; }
   .phone { font-size: 17px; font-weight: 700; }
   .addr { font-size: 12px; }
@@ -487,6 +559,8 @@ const THERMAL_TICKET_CSS = `
   ul { margin: 2mm 0; padding: 0; list-style: none; font-size: 13px; }
   footer { display: flex; justify-content: space-between; border-top: 1px dashed #000; padding-top: 2mm;
     font-weight: 700; font-size: 14px; }
+  footer { flex-wrap: wrap; column-gap: 8px; }
+  footer span { white-space: nowrap; }
   .pay { font-size: 12px; text-transform: uppercase; }
 `;
 

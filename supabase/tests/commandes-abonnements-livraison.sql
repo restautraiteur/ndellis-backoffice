@@ -646,6 +646,20 @@ do $$ declare v_msg text; begin
   perform qa.t('Commande', 'P2 Plat du menu en vente à 0 F refusé', v_msg is not null, coalesce(v_msg, 'ACCEPTÉ'));
 end $$;
 
+-- Prix d'un plat : 4 chiffres obligatoires
+do $$ declare n int; begin
+  perform qa.err('Commande', 'P3 Plat du menu à 20 F refusé',
+    $q$update day_products set price = 20 where id = qa.id('thieb_w5')$q$, '4 chiffres');
+  perform qa.err('Commande', 'P4 Plat du menu à 30 000 F refusé',
+    $q$update day_products set price = 30000 where id = qa.id('thieb_w5')$q$, '4 chiffres');
+  perform qa.err('Commande', 'P5 Plat du catalogue à 20 F refusé',
+    $q$insert into products(name, category, base_price) values ('Faute de frappe', 'plat', 20)$q$, '4 chiffres');
+  update day_products set price = 3500 where id = qa.id('thieb_w5');
+  update product_variants set price = 500 where id = qa.id('jus250'); get diagnostics n = row_count;
+  update product_variants set price = 1000 where id = qa.id('jus250');
+  perform qa.t('Commande', 'P6 Prix correct accepté ; un jus à 500 F n''est pas concerné', n = 1, n::text);
+end $$;
+
 -- Heure limite (16 h par défaut) : plats et jus du jour fermés, précommandes ouvertes
 do $$ declare r jsonb; v_today date := (now() at time zone 'UTC')::date; v_next date; t text; begin
   select column_default into t from information_schema.columns

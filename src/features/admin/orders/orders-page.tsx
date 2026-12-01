@@ -45,7 +45,12 @@ import {
   collectByDay,
   byCompany,
   companyTotals,
+  abandoned,
+  dayTotals,
+  dayTotalsLabel,
   deliveryFeeForDay,
+  orderKind,
+  paymentMissing,
   printCourierRecap,
   printOrders,
   printTickets,
@@ -378,6 +383,8 @@ export function OrdersPage() {
           </DropdownMenu>
         }
       />
+
+      <DayTotal orders={orders} itemsByOrder={itemsByOrder} day={day || today} today={today} />
 
       <div className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row">
@@ -746,6 +753,9 @@ export function OrdersPage() {
                       <span className="block text-xs text-muted-foreground">
                         {order.reference} · {formatCreatedAt(order.created_at)}
                       </span>
+                      <span className="block text-sm font-semibold tabular-nums">
+                        {order.phone}
+                      </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
                       <span className="font-semibold tabular-nums">{formatPrice(order.total)}</span>
@@ -874,7 +884,9 @@ function OrderBadges({ order, lines, today }: { order: Order; lines: OrderItem[]
         ? "Précommande passée"
         : "Commande passée";
   const tone = days.includes(today)
-    ? "bg-accent/15 text-accent ring-accent/30"
+    ? pre
+      ? "bg-primary text-primary-foreground ring-primary"
+      : "bg-card text-foreground ring-foreground/40"
     : next
       ? "bg-[var(--brand-tint)] text-primary ring-primary/20"
       : "bg-muted text-muted-foreground ring-border";
@@ -899,6 +911,46 @@ function OrderBadges({ order, lines, today }: { order: Order; lines: OrderItem[]
   );
 }
 
+/** Nombre total de commandes à livrer le jour J, sans tenir compte des filtres (sauf le jour choisi). */
+function DayTotal({
+  orders,
+  itemsByOrder,
+  day,
+  today,
+}: {
+  orders: Order[];
+  itemsByOrder: Map<string, OrderItem[]>;
+  day: string;
+  today: string;
+}) {
+  const totals = dayTotals(
+    orders.filter((o) => (itemsByOrder.get(o.id) ?? []).some((l) => l.day_date === day)),
+  );
+  return (
+    <section className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border-2 border-primary bg-card p-4 shadow-sm">
+      <p className="text-4xl font-extrabold leading-none tabular-nums text-primary sm:text-5xl">
+        {totals.total}
+      </p>
+      <div>
+        <p className="font-bold">
+          {totals.total > 1 ? "commandes au total" : "commande au total"}, à livrer{" "}
+          {day === today ? "aujourd'hui, " : ""}
+          {formatDay(day).toLowerCase()}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          <b className="text-foreground">{dayTotalsLabel(totals)}</b>
+          {totals.unpaid > 0 && (
+            <span className="font-medium text-destructive">
+              {" "}
+              · {totals.unpaid} en plus sans paiement reçu
+            </span>
+          )}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 /** Récap du livreur du jour : ce qu'il doit encaisser à chaque livraison, et le total à rapporter. */
 function CourierRecap({
   orders,
@@ -912,7 +964,7 @@ function CourierRecap({
   day: string;
 }) {
   const rows = orders
-    .filter((o) => o.status !== "annulee")
+    .filter((o) => o.status !== "annulee" && !abandoned(o))
     .map((o) => {
       const lines = itemsByOrder.get(o.id) ?? [];
       if (!lines.some((l) => l.day_date === day)) return null;
@@ -958,9 +1010,26 @@ function CourierRecap({
         {rows.map(({ o, collect, fee }) => (
           <li key={o.id} className="flex items-center justify-between gap-3 px-3 py-2">
             <span className="min-w-0">
-              <span className="block truncate font-medium">
-                {o.first_name} {o.last_name}
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-medium">
+                  {o.first_name} {o.last_name}
+                </span>
+                <TonePill
+                  tone={
+                    o.order_type === "precommande"
+                      ? "bg-primary text-primary-foreground ring-primary"
+                      : "bg-card text-foreground ring-border"
+                  }
+                >
+                  {orderKind(o)}
+                </TonePill>
               </span>
+              <a
+                href={`tel:${o.phone}`}
+                className="block font-semibold tabular-nums hover:text-primary hover:underline"
+              >
+                {o.phone}
+              </a>
               <span className="block text-xs text-muted-foreground">
                 {o.reference}
                 {o.delivery_zone ? ` · ${o.delivery_zone}` : ""}
@@ -970,10 +1039,18 @@ function CourierRecap({
               <span
                 className={cn(
                   "block font-semibold tabular-nums",
-                  collect > 0 ? "text-amber-900" : "text-emerald-700",
+                  collect > 0
+                    ? "text-amber-900"
+                    : paymentMissing(o)
+                      ? "text-destructive"
+                      : "text-emerald-700",
                 )}
               >
-                {collect > 0 ? `À encaisser ${formatPrice(collect)}` : "Plats payés"}
+                {collect > 0
+                  ? `À encaisser ${formatPrice(collect)}`
+                  : paymentMissing(o)
+                    ? "Paiement non reçu"
+                    : "Plats payés"}
               </span>
               {fee > 0 && (
                 <span className="block text-xs text-muted-foreground">

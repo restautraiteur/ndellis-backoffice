@@ -30,7 +30,12 @@ import { adminMenuQuery, type MenuRow } from "@core/domain/menu/api";
 import { juiceCatalogQuery, juiceVolume } from "@core/domain/juices/api";
 import { orderItemsQuery, ordersQuery } from "@/features/admin/orders/api";
 import { formatDay, formatPrice, todayISO, weekdayLabel } from "@core/lib/format";
-import { printProduction, printTickets } from "@/features/admin/orders/print";
+import {
+  dayTotals,
+  dayTotalsLabel,
+  printProduction,
+  printTickets,
+} from "@/features/admin/orders/print";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -160,7 +165,16 @@ export function Dashboard() {
     }
     return map;
   }, [items]);
+  const totals = dayTotals(ordersOfDay);
   const toConfirmOfDay = ordersOfDay.filter((o) => o.status === "nouvelle").length;
+  const confirmHint =
+    toConfirmOfDay > 0 ? (
+      <span className="text-amber-700">{toConfirmOfDay} à confirmer</span>
+    ) : ordersOfDay.length > 0 ? (
+      "Toutes confirmées"
+    ) : (
+      "Aucune pour ce jour"
+    );
   const upcomingAlerts = menu.filter(
     (m) => m.day_date > day && m.is_active && dishLevel(m) !== "ok",
   );
@@ -236,7 +250,8 @@ export function Dashboard() {
                   onSelect={() =>
                     printProduction(`Commandes — ${formatDay(day)}`, printRows, {
                       day,
-                      orders: ordersOfDay.length,
+                      orders: totals.total,
+                      detail: dayTotalsLabel(totals),
                     })
                   }
                 >
@@ -268,16 +283,19 @@ export function Dashboard() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Kpi
           icon={ShoppingBag}
-          label="Commandes"
-          value={ordersOfDay.length}
+          label="Total commandes"
+          strong
+          value={totals.total}
           hint={
-            toConfirmOfDay > 0 ? (
-              <span className="text-amber-700">{toConfirmOfDay} à confirmer</span>
-            ) : ordersOfDay.length > 0 ? (
-              "Toutes confirmées"
-            ) : (
-              "Aucune pour ce jour"
-            )
+            <>
+              <b className="text-foreground">{dayTotalsLabel(totals)}</b>
+              {totals.unpaid > 0 && (
+                <span className="block text-destructive">
+                  {totals.unpaid} en plus sans paiement reçu
+                </span>
+              )}
+              <span className="block">{confirmHint}</span>
+            </>
           }
         />
         <Kpi
@@ -404,7 +422,7 @@ export function Dashboard() {
                           )}
                         </span>
                         <span className="block truncate text-xs text-muted-foreground">
-                          {order.reference}
+                          {order.phone} · {order.reference}
                           {days.length > 0 && <> · livraison {days.map(shortDay).join(", ")}</>}
                         </span>
                       </span>
@@ -673,18 +691,22 @@ function Kpi({
   value,
   hint,
   tone,
+  strong,
 }: {
   icon: typeof ShoppingBag;
   label: string;
   value: number | string;
   hint?: ReactNode;
   tone?: "warning" | undefined;
+  /** Chiffre principal de la page : bien en gras. */
+  strong?: boolean;
 }) {
   return (
     <div
       className={cn(
         "min-w-0 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5",
         tone === "warning" && "border-amber-300",
+        strong && "border-2 border-primary",
       )}
     >
       <div className="flex items-center justify-between gap-3">
@@ -693,7 +715,14 @@ function Kpi({
           <Icon className="size-[18px]" />
         </span>
       </div>
-      <p className="mt-2 text-xl font-semibold leading-tight tracking-tight tabular-nums sm:mt-3 sm:text-[28px] sm:leading-none">
+      <p
+        className={cn(
+          "mt-2 leading-tight tracking-tight tabular-nums sm:mt-3 sm:leading-none",
+          strong
+            ? "text-4xl font-extrabold text-primary sm:text-5xl"
+            : "text-xl font-semibold sm:text-[28px]",
+        )}
+      >
         {value}
       </p>
       {hint && <p className="mt-2 text-xs text-muted-foreground">{hint}</p>}
