@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@ui/components/ui/button";
 import type { MenuRow } from "@core/domain/menu/api";
 import type { Order, OrderItem } from "@/features/admin/orders/api";
+import { notSoldIds } from "@/features/admin/orders/payment";
 import { formatPrice } from "@core/lib/format";
 import { cn } from "@core/lib/utils";
 
@@ -37,10 +38,7 @@ export function MonthOverview({
   const last = new Date(Date.UTC(y!, m!, 0));
   const lead = (first.getUTCDay() + 6) % 7;
 
-  const cancelled = useMemo(
-    () => new Set(orders.filter((o) => o.status === "annulee").map((o) => o.id)),
-    [orders],
-  );
+  const notSold = useMemo(() => notSoldIds(orders), [orders]);
   const stats = useMemo(() => {
     const map = new Map<
       string,
@@ -57,13 +55,13 @@ export function MonthOverview({
       map.set(row.day_date, s);
     }
     for (const item of items) {
-      if (!item.day_date.startsWith(month) || cancelled.has(item.order_id)) continue;
+      if (!item.day_date.startsWith(month) || notSold.has(item.order_id)) continue;
       const s = map.get(item.day_date) ?? { planned: 0, reserved: 0, revenue: 0, dishes: 0 };
       s.revenue += item.amount;
       map.set(item.day_date, s);
     }
     return map;
-  }, [menu, items, month, cancelled]);
+  }, [menu, items, month, notSold]);
 
   const totals = [...stats.values()].reduce(
     (t, s) => ({

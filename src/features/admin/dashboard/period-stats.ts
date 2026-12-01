@@ -1,4 +1,5 @@
 import type { Order, OrderItem } from "@/features/admin/orders/api";
+import { cashedAmount, notSoldIds } from "@/features/admin/orders/payment";
 import { formatDay, weekdayLabel } from "@core/lib/format";
 import { addDays, MONTH_NAMES, mondayOf } from "@/features/admin/menu-planning/calendar";
 
@@ -67,8 +68,8 @@ export type PeriodStats = {
 
 /**
  * Bilan d'une période, par jour de livraison (comme le reste du tableau de bord) :
- * commandes annulées exclues ; frais de livraison exclus (payés au livreur, hors articles).
- * « Encaissé » = articles des commandes entièrement payées.
+ * commandes annulées ou jamais payées exclues ; frais de livraison exclus (payés au livreur, hors articles).
+ * « Encaissé » = commandes payées et acomptes des précommandes.
  */
 export function computePeriodStats(
   period: Period,
@@ -77,15 +78,14 @@ export function computePeriodStats(
   items: OrderItem[],
 ): PeriodStats {
   const { from, to } = periodRange(period, anchor);
-  const cancelled = new Set(orders.filter((o) => o.status === "annulee").map((o) => o.id));
-  const paid = new Set(orders.filter((o) => o.payment_status === "paye").map((o) => o.id));
+  const notSold = notSoldIds(orders);
   const inRange = items.filter(
-    (i) => i.day_date >= from && i.day_date <= to && !cancelled.has(i.order_id),
+    (i) => i.day_date >= from && i.day_date <= to && !notSold.has(i.order_id),
   );
 
   const orderIds = new Set(inRange.map((i) => i.order_id));
   const revenue = inRange.reduce((s, i) => s + i.amount, 0);
-  const cashed = inRange.filter((i) => paid.has(i.order_id)).reduce((s, i) => s + i.amount, 0);
+  const cashed = cashedAmount(orders, inRange);
 
   // Graphique : un bâton par jour (semaine, mois) ou par mois (année). Rien pour un seul jour.
   const keys: { key: string; label: string; title: string }[] = [];

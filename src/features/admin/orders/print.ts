@@ -1,3 +1,4 @@
+import { abandoned, paymentMissing, preorderBalance } from "@/features/admin/orders/payment";
 import logo from "@core/assets/logo.png";
 import {
   formatDay,
@@ -202,6 +203,20 @@ export function printProduction(
 /* Liste des commandes                                                        */
 /* -------------------------------------------------------------------------- */
 
+/** Précommande : acompte reçu et somme à compléter, sous le total. */
+function balanceNote(order: Order) {
+  const b = preorderBalance(order);
+  if (!b) return "";
+  if (b.missing)
+    return `<br /><span class="alert">Acompte non reçu</span><br /><span class="strong">À compléter ${esc(formatPrice(b.due))}</span>`;
+  if (b.due === 0) return `<br /><span class="muted">Tout est payé</span>`;
+  return `<br /><span class="muted">${
+    b.toCheck
+      ? `Acompte ${esc(formatPrice(b.deposit))} à vérifier`
+      : `Acompte payé ${esc(formatPrice(b.received))}`
+  }</span><br /><span class="strong">À compléter ${esc(formatPrice(b.due))}</span>`;
+}
+
 export function printOrders(orders: Order[], items: OrderItem[], title: string) {
   const rows = orders
     .map((order) => {
@@ -220,14 +235,16 @@ export function printOrders(orders: Order[], items: OrderItem[], title: string) 
               `${l.quantity} × ${esc(l.product_name)} <span class="muted">(${esc(formatDay(l.day_date))})</span>`,
           )
           .join("<br />")}</td>
-        <td class="right num strong">${esc(formatPrice(order.total))}</td>
+        <td class="right num"><span class="strong">${esc(formatPrice(order.total))}</span>${balanceNote(order)}</td>
         <td>${esc(ORDER_STATUS_LABELS[order.status] ?? order.status)}<br /><span class="muted">${esc(
           PAYMENT_STATUS_LABELS[order.payment_status] ?? order.payment_status,
         )}</span></td>
       </tr>`;
     })
     .join("");
-  const total = orders.filter((o) => o.status !== "annulee").reduce((s, o) => s + o.total, 0);
+  const total = orders
+    .filter((o) => o.status !== "annulee" && !abandoned(o))
+    .reduce((s, o) => s + o.total, 0);
   const totals = dayTotals(orders);
 
   openPrintWindow(
@@ -276,16 +293,6 @@ export function collectByDay(order: Order, orderLines: OrderItem[]) {
     given += part;
   });
   return out;
-}
-
-/** Paiement en ligne pas reçu (client parti avant de payer, paiement refusé) : à ne pas confondre avec « payé ». */
-export function paymentMissing(order: Order) {
-  return ["en_attente_paiement", "echec_paiement", "non_paye"].includes(order.payment_status);
-}
-
-/** Panier jamais payé et pas confirmé par le gérant : ni compté dans le total du jour, ni confié au livreur. */
-export function abandoned(order: Order) {
-  return paymentMissing(order) && order.status === "nouvelle";
 }
 
 /** « Commande » ou « Précommande », le mot à afficher partout (écran, tickets, récap). */
@@ -461,11 +468,15 @@ function ticketHtml(order: Order, date: string, lines: OrderItem[], deliveries =
       : order.payment_status === "abonnement"
         ? "abonnement"
         : "tout est payé";
-  // Détail total / acompte : seulement si la commande est livrée en une fois (sinon les montants sont par jour).
+  // Livrée en plusieurs fois : total et acompte de toute la commande, somme à compléter du jour en bas.
   const detail =
-    pre && collect > 0 && deliveries === 1
-      ? `<div class="detail num">Total ${esc(formatPrice(order.total))} − acompte payé ${esc(formatPrice(order.deposit_required))}</div>`
-      : "";
+    pre && missing
+      ? `<div class="detail num">Acompte de ${esc(formatPrice(order.deposit_required))} non reçu</div>`
+      : pre && collect > 0
+        ? `<div class="detail num">Total ${esc(formatPrice(order.total))} − acompte ${
+            order.payment_status === "acompte_a_verifier" ? "à vérifier" : "payé"
+          } ${esc(formatPrice(order.deposit_required))}${deliveries > 1 ? ` (pour ${deliveries} livraisons)` : ""}</div>`
+        : "";
   const shown = lines.slice(0, MAX_TICKET_LINES);
   const hidden = lines.length - shown.length;
   return `<article class="ticket">
@@ -484,10 +495,14 @@ function ticketHtml(order: Order, date: string, lines: OrderItem[], deliveries =
     ${detail}
     <footer>${
       collect > 0
-        ? `<span class="num">${pre ? "Reste à payer" : "À encaisser"} : ${esc(formatPrice(collect))}</span><span class="pay">${
-            order.payment_status === "a_la_livraison" ? "Non payé" : "Acompte payé"
+        ? `<span class="num">${pre ? (deliveries > 1 ? "À compléter ce jour" : "À compléter") : "À encaisser"} : ${esc(formatPrice(collect))}</span><span class="pay">${
+            order.payment_status === "a_la_livraison"
+              ? "Non payé"
+              : order.payment_status === "acompte_a_verifier"
+                ? "Acompte à vérifier"
+                : "Acompte payé"
           }</span>`
-        : `<span class="num">${esc(formatPrice(amount))}</span><span class="pay ${paid ? "paid" : ""}">${
+        : `<span class="num">${pre && missing ? (deliveries > 1 ? "À compléter ce jour : " : "À compléter : ") : ""}${esc(formatPrice(amount))}</span><span class="pay ${paid ? "paid" : ""}">${
             order.payment_status === "abonnement"
               ? "Abonnement"
               : paid
@@ -572,7 +587,7 @@ export function printTickets(
   day?: string,
 ) {
   const tickets = ticketsOf(
-    orders.filter((o) => o.status !== "annulee"),
+    orders.filter((o) => o.status !== "annulee" && !abandoned(o)),
     items,
     day,
   );

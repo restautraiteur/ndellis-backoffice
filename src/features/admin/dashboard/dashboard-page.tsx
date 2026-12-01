@@ -29,6 +29,7 @@ import { Button } from "@ui/components/ui/button";
 import { adminMenuQuery, type MenuRow } from "@core/domain/menu/api";
 import { juiceCatalogQuery, juiceVolume } from "@core/domain/juices/api";
 import { orderItemsQuery, ordersQuery } from "@/features/admin/orders/api";
+import { abandoned, cashedAmount, unpaidPortions } from "@/features/admin/orders/payment";
 import { formatDay, formatPrice, todayISO, weekdayLabel } from "@core/lib/format";
 import {
   dayTotals,
@@ -84,9 +85,25 @@ export function Dashboard() {
   const lowJuices = juiceCatalog
     .filter((j) => j.state !== "desactive" && j.stock <= LOW_JUICE_BOTTLES)
     .sort((a, b) => a.stock - b.stock);
-  const { data: orders = [] } = useQuery(ordersQuery());
-  const { data: items = [] } = useQuery(orderItemsQuery());
-  const { data: menu = [] } = useQuery(adminMenuQuery());
+  const { data: allOrders = [] } = useQuery(ordersQuery());
+  const { data: allItems = [] } = useQuery(orderItemsQuery());
+  const { data: fullMenu = [] } = useQuery(adminMenuQuery());
+  // Une commande jamais payée n'est pas une vente : absente de tout le tableau de bord. Ses portions restent
+  // bloquées en stock (portions libres inchangées) mais ne sont pas à cuisiner.
+  const orders = useMemo(() => allOrders.filter((o) => !abandoned(o)), [allOrders]);
+  const items = useMemo(() => {
+    const ids = new Set(allOrders.filter(abandoned).map((o) => o.id));
+    return allItems.filter((i) => !ids.has(i.order_id));
+  }, [allOrders, allItems]);
+  const held = useMemo(() => unpaidPortions(allOrders, allItems), [allOrders, allItems]);
+  const menu = useMemo(
+    () =>
+      fullMenu.map((m) => {
+        const n = held.get(m.day_product_id) ?? 0;
+        return n > 0 ? { ...m, stock_reserved: Math.max(0, m.stock_reserved - n) } : m;
+      }),
+    [fullMenu, held],
+  );
   const today = todayISO();
   const [day, setDay] = useState(today);
   const { data: logs = [] } = useQuery(productionLogsQuery());
@@ -119,6 +136,8 @@ export function Dashboard() {
   );
   const planned = dishes.reduce((s, d) => s + d.stock_initial, 0);
   const reserved = dishes.reduce((s, d) => s + d.stock_reserved, 0);
+  const free = dishes.reduce((s, d) => s + Math.max(0, d.stock_left), 0);
+  const heldToday = dishes.reduce((s, d) => s + (held.get(d.day_product_id) ?? 0), 0);
   const toReinforce = dishes.filter((d) => dishLevel(d) !== "ok");
 
   // Jus précommandés (ils ont leur propre stock, hors menu du jour).
@@ -147,12 +166,7 @@ export function Dashboard() {
   );
 
   const revenue = dayItems.reduce((sum, i) => sum + i.amount, 0);
-  // Seules les commandes entièrement payées comptent comme encaissées (un acompte reste « à encaisser »).
-  const paidIds = useMemo(
-    () => new Set(orders.filter((o) => o.payment_status === "paye").map((o) => o.id)),
-    [orders],
-  );
-  const cashed = dayItems.filter((i) => paidIds.has(i.order_id)).reduce((s, i) => s + i.amount, 0);
+  const cashed = cashedAmount(orders, dayItems);
 
   const toConfirm = orders.filter((o) => o.status === "nouvelle");
   // Jours de livraison de chaque commande (une précommande peut couvrir plusieurs jours).
@@ -289,11 +303,6 @@ export function Dashboard() {
           hint={
             <>
               <b className="text-foreground">{dayTotalsLabel(totals)}</b>
-              {totals.unpaid > 0 && (
-                <span className="block text-destructive">
-                  {totals.unpaid} en plus sans paiement reçu
-                </span>
-              )}
               <span className="block">{confirmHint}</span>
             </>
           }
@@ -302,7 +311,11 @@ export function Dashboard() {
           icon={Gauge}
           label="Portions réservées"
           value={planned > 0 ? `${reserved} / ${planned}` : reserved}
-          hint={planned > 0 ? `${planned - reserved} portions encore libres` : "Aucun plat au menu"}
+          hint={
+            planned > 0
+              ? `${free} portions encore libres${heldToday > 0 ? ` · ${heldToday} bloquée${heldToday > 1 ? "s" : ""} par un panier non payé` : ""}`
+              : "Aucun plat au menu"
+          }
         />
         <Kpi
           icon={TrendingUp}

@@ -34,6 +34,8 @@ export type Order = {
 export type OrderItem = {
   id: string;
   order_id: string;
+  /** Plat du menu réservé (vide pour un jus). */
+  day_product_id?: string | null;
   day_date: string;
   product_name: string;
   category: string;

@@ -41,17 +41,16 @@ import {
   PAYMENT_STATUSES,
   PAYMENT_STATUS_LABELS,
 } from "@core/lib/format";
+import { abandoned, paymentMissing, preorderBalance } from "@/features/admin/orders/payment";
 import { ContactButtons } from "@/features/admin/orders/contact-buttons";
 import {
   collectByDay,
   byCompany,
   companyTotals,
-  abandoned,
   dayTotals,
   dayTotalsLabel,
   deliveryFeeForDay,
   orderKind,
-  paymentMissing,
   printCourierRecap,
   printOrders,
   printTickets,
@@ -192,12 +191,20 @@ export function OrdersPage() {
     partnerNames,
   ]);
 
-  const base = useMemo(
-    () =>
-      when === "all"
-        ? baseAllDates
-        : baseAllDates.filter((o) => matchesWhen(itemsByOrder.get(o.id) ?? [], when, today)),
-    [baseAllDates, when, itemsByOrder, today],
+  // Commandes jamais payées : à part, dans « Non payées » (ou si on les cherche), pour ne pas les croire payées.
+  const searching = search.trim() !== "" || paymentFilter !== "all";
+  const soldAllDates = useMemo(
+    () => (searching ? baseAllDates : baseAllDates.filter((o) => !abandoned(o))),
+    [baseAllDates, searching],
+  );
+  const inWhen = useMemo(
+    () => (o: Order) => when === "all" || matchesWhen(itemsByOrder.get(o.id) ?? [], when, today),
+    [when, itemsByOrder, today],
+  );
+  const base = useMemo(() => soldAllDates.filter(inWhen), [soldAllDates, inWhen]);
+  const unpaid = useMemo(
+    () => baseAllDates.filter((o) => inWhen(o) && awaitsPayment(o)),
+    [baseAllDates, inWhen],
   );
 
   /** Étiquettes à découper : commandes d'entreprises du jour choisi, regroupées par entreprise. */
@@ -247,11 +254,11 @@ export function OrdersPage() {
           : status === "payees"
             ? base.filter(isPaid)
             : status === "attente"
-              ? base.filter(awaitsPayment)
+              ? unpaid
               : status === "precommandes"
                 ? base.filter(isPreorderOrder)
                 : base.filter((o) => o.status === status),
-    [base, status],
+    [base, status, unpaid],
   );
 
   const filteredItems = useMemo(() => {
@@ -282,7 +289,7 @@ export function OrdersPage() {
 
   const label = day ? formatDay(day) : "toutes dates";
   const revenue = filtered
-    .filter((o) => o.status !== "annulee")
+    .filter((o) => o.status !== "annulee" && !abandoned(o))
     .reduce((sum, o) => sum + o.total, 0);
   const advancedCount = [
     typeFilter !== "all",
@@ -318,7 +325,8 @@ export function OrdersPage() {
           <>
             <span className="tabular-nums">{filtered.length}</span> commande
             {filtered.length > 1 ? "s" : ""} ·{" "}
-            <span className="tabular-nums">{formatPrice(revenue)}</span> hors annulations
+            <span className="tabular-nums">{formatPrice(revenue)}</span> hors annulations et non
+            payées
           </>
         }
         actions={
@@ -530,8 +538,8 @@ export function OrdersPage() {
               active={when === option.value}
               onClick={() => setWhen(option.value)}
               count={
-                baseAllDates.filter((o) =>
-                  matchesWhen(itemsByOrder.get(o.id) ?? [], option.value, today),
+                (status === "attente" ? baseAllDates.filter(awaitsPayment) : soldAllDates).filter(
+                  (o) => matchesWhen(itemsByOrder.get(o.id) ?? [], option.value, today),
                 ).length
               }
             >
@@ -569,9 +577,9 @@ export function OrdersPage() {
           <StatusChip
             active={status === "attente"}
             onClick={() => setStatus("attente")}
-            count={base.filter(awaitsPayment).length}
+            count={unpaid.length}
           >
-            Paiement en attente
+            Non payées
           </StatusChip>
           <StatusChip
             active={status === "precommandes"}
@@ -695,6 +703,7 @@ export function OrdersPage() {
                         </td>
                         <td className="p-3 text-right font-semibold tabular-nums">
                           {formatPrice(order.total)}
+                          <PreorderBalance order={order} />
                         </td>
                         <td className="p-3">
                           <ToneSelect
@@ -764,7 +773,10 @@ export function OrdersPage() {
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
-                      <span className="font-semibold tabular-nums">{formatPrice(order.total)}</span>
+                      <span className="text-right font-semibold tabular-nums">
+                        {formatPrice(order.total)}
+                        <PreorderBalance order={order} />
+                      </span>
                       <ChevronDown
                         className={cn(
                           "size-4 text-muted-foreground transition-transform",
@@ -907,6 +919,11 @@ function OrderBadges({ order, lines, today }: { order: Order; lines: OrderItem[]
       : [...collectByDay(order, lines).values()].reduce((a, b) => a + b, 0);
   return (
     <span className="mt-1 flex flex-wrap gap-1.5">
+      {abandoned(order) && (
+        <TonePill tone="bg-destructive text-white ring-destructive">
+          NON PAYÉE · ne pas préparer
+        </TonePill>
+      )}
       {!order.partner_id && <TonePill tone={tone}>{label}</TonePill>}
       {order.delivery_company && (
         <TonePill tone="bg-sky-100 text-sky-900 ring-sky-300">
@@ -915,8 +932,32 @@ function OrderBadges({ order, lines, today }: { order: Order; lines: OrderItem[]
       )}
       {collect > 0 && (
         <TonePill tone="bg-amber-100 text-amber-900 ring-amber-300">
-          À encaisser : {formatPrice(collect)}
+          {pre ? "À compléter" : "À encaisser"} : {formatPrice(collect)}
         </TonePill>
+      )}
+    </span>
+  );
+}
+
+/** Précommande : acompte reçu et somme que le client doit compléter. */
+function PreorderBalance({ order }: { order: Order }) {
+  const b = preorderBalance(order);
+  if (!b) return null;
+  return (
+    <span className="mt-1 block text-xs font-normal">
+      <span className={cn("block", b.missing ? "text-destructive" : "text-muted-foreground")}>
+        {b.missing
+          ? "Acompte non reçu"
+          : b.toCheck
+            ? `Acompte ${formatPrice(b.deposit)} à vérifier`
+            : b.due === 0
+              ? "Tout est payé"
+              : `Acompte payé ${formatPrice(b.received)}`}
+      </span>
+      {b.due > 0 && (
+        <b className={cn("block", b.missing ? "text-destructive" : "text-amber-900")}>
+          À compléter {formatPrice(b.due)}
+        </b>
       )}
     </span>
   );
@@ -953,7 +994,8 @@ function DayTotal({
           {totals.unpaid > 0 && (
             <span className="font-medium text-destructive">
               {" "}
-              · {totals.unpaid} en plus sans paiement reçu
+              · {totals.unpaid} non payée{totals.unpaid > 1 ? "s" : ""}, pas comptée
+              {totals.unpaid > 1 ? "s" : ""}
             </span>
           )}
         </p>
@@ -1059,7 +1101,7 @@ function CourierRecap({
                 )}
               >
                 {collect > 0
-                  ? `À encaisser ${formatPrice(collect)}`
+                  ? `${o.order_type === "precommande" ? "À compléter" : "À encaisser"} ${formatPrice(collect)}`
                   : paymentMissing(o)
                     ? "Paiement non reçu"
                     : "Plats payés"}
@@ -1179,7 +1221,7 @@ function OrderDetails({
             <p className="font-medium text-amber-950">
               {order.payment_status === "a_la_livraison"
                 ? `À encaisser à la livraison : ${formatPrice(order.total)}`
-                : `Solde à recevoir : ${formatPrice(balance)}`}
+                : `À compléter par le client : ${formatPrice(balance)}`}
             </p>
             <p className="mt-0.5 text-xs text-amber-900/80">
               {order.payment_status === "a_la_livraison"

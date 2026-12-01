@@ -1,3 +1,4 @@
+import { abandoned, cashedAmount } from "@/features/admin/orders/payment";
 import { useMemo, useState } from "react";
 import { Copy, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -91,12 +92,10 @@ export function ForecastPanel({
   // Argent : commandes de la période (plats et jus), hors commandes annulées
   const periodItems = orderItems.filter((i) => {
     const order = orderById.get(i.order_id);
-    return inPeriod(i.day_date) && order && order.status !== "annulee";
+    return inPeriod(i.day_date) && order && order.status !== "annulee" && !abandoned(order);
   });
   const assured = periodItems.reduce((s, i) => s + i.amount, 0);
-  const paid = periodItems
-    .filter((i) => orderById.get(i.order_id)?.payment_status === "paye")
-    .reduce((s, i) => s + i.amount, 0);
+  const paid = cashedAmount([...orderById.values()], periodItems);
   const extraPossible = rows.reduce(
     (s, { row, target }) => s + Math.max(0, target - row.stock_reserved) * row.price,
     0,

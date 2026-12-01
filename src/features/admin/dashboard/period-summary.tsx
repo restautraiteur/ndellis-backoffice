@@ -47,7 +47,8 @@ export function PeriodSummary({
         <div className="min-w-0">
           <h2 className="text-base font-semibold">Bilan</h2>
           <p className="mt-0.5 text-xs text-muted-foreground first-letter:uppercase">
-            {periodTitle(period, anchor)} · par jour de livraison, hors commandes annulées
+            {periodTitle(period, anchor)} · par jour de livraison, hors commandes annulées ou non
+            payées
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

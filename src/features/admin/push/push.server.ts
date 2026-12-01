@@ -137,7 +137,7 @@ export async function messageForChange(payload: WebhookPayload): Promise<PushMes
     if (payload.type === "UPDATE" && before?.payment_status !== order.payment_status) {
       // Paiement en ligne réussi : c'est le vrai signal « nouvelle commande ».
       if (
-        before?.payment_status === "en_attente_paiement" &&
+        ["en_attente_paiement", "echec_paiement"].includes(before?.payment_status ?? "") &&
         (order.payment_status === "paye" || order.payment_status === "acompte_paye")
       ) {
         const preorder = order.order_type === "precommande";

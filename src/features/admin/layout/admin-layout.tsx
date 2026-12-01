@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate, useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarRange,
@@ -31,6 +31,7 @@ import logo from "@core/assets/logo.png";
 import { supabase } from "@core/integrations/supabase/client";
 import { db } from "@core/lib/db";
 import { ordersQuery } from "@/features/admin/orders/api";
+import { abandoned } from "@/features/admin/orders/payment";
 import { adminMenuQuery } from "@core/domain/menu/api";
 import { NotificationBell } from "@/features/admin/notifications/notification-bell";
 import { SITE_URL } from "@core/lib/urls";
@@ -92,7 +93,9 @@ export function AdminLayout() {
     };
   }, [navigate]);
 
-  const { data: orders = [] } = useQuery({ ...ordersQuery(), enabled: state === "ready" });
+  const { data: allOrders = [] } = useQuery({ ...ordersQuery(), enabled: state === "ready" });
+  // Une commande jamais payée ne sonne pas comme une nouvelle commande : elle « arrive » quand elle est payée.
+  const orders = useMemo(() => allOrders.filter((o) => !abandoned(o)), [allOrders]);
   const { data: menu = [] } = useQuery({ ...adminMenuQuery(), enabled: state === "ready" });
   const newOrders = orders.filter((o) => o.status === "nouvelle").length;
 
@@ -163,7 +166,7 @@ export function AdminLayout() {
     <AdminShell
       email={email}
       newOrders={newOrders}
-      notifications={<NotificationBell orders={orders} menu={menu} />}
+      notifications={<NotificationBell orders={allOrders} menu={menu} />}
       onSignOut={signOut}
     >
       <Outlet />

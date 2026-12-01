@@ -11,6 +11,7 @@ import {
   type Order,
   type OrderItem,
 } from "@/features/admin/orders/api";
+import { cashedAmount, notSoldIds } from "@/features/admin/orders/payment";
 import { addDays, mondayOf } from "@/features/admin/menu-planning/calendar";
 import { EmptyState, PageHeader, ProductThumb } from "@/features/admin/components/admin-ui";
 import { formatDay, formatPrice, todayISO, weekdayLabel } from "@core/lib/format";
@@ -41,10 +42,9 @@ function statsFor(
   items: OrderItem[],
   menu: MenuRow[],
 ): WeekStats & { weekItems: OrderItem[]; weekMenu: MenuRow[] } {
-  const cancelled = new Set(orders.filter((o) => o.status === "annulee").map((o) => o.id));
-  const paid = new Set(orders.filter((o) => o.payment_status === "paye").map((o) => o.id));
+  const notSold = notSoldIds(orders);
   const weekItems = items.filter(
-    (i) => i.day_date >= start && i.day_date <= end && !cancelled.has(i.order_id),
+    (i) => i.day_date >= start && i.day_date <= end && !notSold.has(i.order_id),
   );
   const orderIds = new Set(weekItems.map((i) => i.order_id));
   const orderById = new Map(orders.map((o) => [o.id, o]));
@@ -53,7 +53,7 @@ function statsFor(
     weekItems,
     weekMenu,
     revenue: weekItems.reduce((s, i) => s + i.amount, 0),
-    cashed: weekItems.filter((i) => paid.has(i.order_id)).reduce((s, i) => s + i.amount, 0),
+    cashed: cashedAmount(orders, weekItems),
     orders: orderIds.size,
     preorders: [...orderIds].filter((id) => orderById.get(id)?.order_type === "precommande").length,
     planned: weekMenu.reduce((s, m) => s + m.stock_initial, 0),

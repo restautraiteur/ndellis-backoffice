@@ -1,3 +1,4 @@
+import { abandoned } from "@/features/admin/orders/payment";
 import type { Order } from "@/features/admin/orders/api";
 import type { MenuRow } from "@core/domain/menu/api";
 
@@ -119,15 +120,17 @@ export function buildNotifications(
     const client = `${order.first_name} ${order.last_name}`.trim();
     const kind: NotificationKind =
       order.order_type === "precommande" ? "nouvelle_precommande" : "nouvelle_commande";
-    list.push({
-      id: `${kind}:${order.id}`,
-      kind,
-      group: NOTIFICATION_KINDS[kind].group,
-      title: client,
-      detail: order.reference,
-      at: order.created_at,
-      reference: order.reference,
-    });
+    // Jamais payée : pas annoncée comme une nouvelle commande.
+    if (!abandoned(order))
+      list.push({
+        id: `${kind}:${order.id}`,
+        kind,
+        group: NOTIFICATION_KINDS[kind].group,
+        title: client,
+        detail: order.reference,
+        at: order.created_at,
+        reference: order.reference,
+      });
     if (
       order.payment_status === "acompte_a_verifier" ||
       order.payment_status === "echec_paiement"
